@@ -219,6 +219,20 @@ static void gnome_call(const char *name, const char *path, const char *iface,
 
 /* ---------- devices ---------- */
 
+/* The compositor saw no input while we held it, so it counts the whole lock as idle time and
+   would blank the screen (or peeklock-setup's idle lock would fire again) right after unlock.
+   A Shift tap written to an ungrabbed keyboard reaches it like a real one and resets that. */
+static void poke_compositor(void)
+{
+    struct input_event ev[4] = {
+        { .type = EV_KEY, .code = KEY_LEFTSHIFT, .value = 1 }, { .type = EV_SYN, .code = SYN_REPORT },
+        { .type = EV_KEY, .code = KEY_LEFTSHIFT, .value = 0 }, { .type = EV_SYN, .code = SYN_REPORT },
+    };
+    for (int i = 0; i < MAXDEV; i++)
+        if (devs[i].fd >= 0 && devs[i].keyboard && write(devs[i].fd, ev, sizeof ev) == sizeof ev)
+            return;
+}
+
 /* Is this a keyboard or a pointer we want to block? Switches, power buttons etc. are left alone. */
 static gboolean classify(int fd, gboolean *is_kbd)
 {
@@ -1035,6 +1049,7 @@ static void usage(const char *argv0)
 {
     fprintf(stderr,
         "usage: %s [options]\n"
+        "       %s --uninstall   undo peeklock-setup for you, then remove peeklock\n"
         "  -l LAYOUT    keyboard layout, e.g. us, lt, \"us,lt\" (default: $XKB_DEFAULT_LAYOUT or us)\n"
         "  -v VARIANT   layout variant\n"
         "  -o OPTIONS   xkb options\n"
@@ -1047,13 +1062,18 @@ static void usage(const char *argv0)
         "  -n           don't force Num Lock on; use the keyboard's current Num Lock state\n"
         "  -d           debug: show typed characters instead of dots, show PAM errors,\n"
         "               and also accept the test codes 0000 and 1234\n",
-        argv0);
+        argv0, argv0);
 }
 
 int main(int argc, char **argv)
 {
     const char *layout = NULL, *variant = NULL, *options = NULL, *anchor = "center";
     int opt;
+    if (argc == 2 && strcmp(argv[1], "--uninstall") == 0) {
+        execlp("peeklock-setup", "peeklock-setup", "--uninstall", (char *)NULL);
+        perror("peeklock: peeklock-setup");
+        return 1;
+    }
     while ((opt = getopt(argc, argv, "l:v:o:t:s:a:p:L:dnih")) != -1) {
         switch (opt) {
         case 'i': inhibit_enabled = FALSE; break;
@@ -1148,10 +1168,7 @@ int main(int argc, char **argv)
     gtk_main();
 
     ungrab_all();
-    /* Mutter saw no input while we held it, so it counts the whole lock as idle time and
-       would blank the screen (or peeklock-setup's idle lock would fire again) right away. */
-    gnome_call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
-               "org.gnome.Mutter.IdleMonitor", "ResetIdletime", NULL);
+    poke_compositor();
     inhibit_stop();
     for (int i = 0; i < MAXDEV; i++)
         if (devs[i].fd >= 0)

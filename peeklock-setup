@@ -6,6 +6,7 @@
 #   peeklock-setup           set up (ARGS="-L 8" peeklock-setup: options for peeklock)
 #   peeklock-setup --undo    put the desktop's own lock screen back
 #   peeklock-setup --login   what the packages' autostart entry runs: set up once per user
+#   peeklock-setup --uninstall  --undo, then remove peeklock (package or make install)
 #
 # KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300); hotkeys
 #      work from the next login. GNOME: Super+L, idle lock 10 s before the screen would
@@ -28,14 +29,30 @@ if [ "${1:-}" = --login ]; then
     if [ $desktop = other ]; then mkdir -p "$cfg"; touch "$done"; exit 0; fi
 fi
 
+if [ "${1:-}" = --uninstall ]; then
+    "$0" --undo
+    exe=$(command -v peeklock) || exe=/usr/bin/peeklock
+    if pacman -Qqo "$exe" >/dev/null 2>&1; then sudo pacman -R peeklock
+    elif rpm -qf "$exe" >/dev/null 2>&1; then sudo dnf remove peeklock
+    elif dpkg -S "$exe" >/dev/null 2>&1; then sudo apt purge peeklock
+    else sudo rm -fv "$exe" "$(dirname "$exe")/peeklock-setup" /etc/udev/rules.d/70-peeklock.rules
+    fi
+    rm -f "$done" "$bin/peeklock-once"   # a later reinstall sets this user up again
+    echo "peeklock removed. Other users it set up keep their desktop's automatic lock off:"
+    echo "they can turn it back on in their desktop's settings."
+    exit 0
+fi
+
 if [ "${1:-}" = --undo ]; then
-    if [ $desktop = kde ]; then
+    # By what was set up, not by $XDG_CURRENT_DESKTOP: --uninstall may run from a TTY.
+    if [ -e "$cfg/autostart/swayidle-peeklock.desktop" ]; then
         for f in kglobalshortcutsrc kscreenlockerrc; do
             if [ -e "$cfg/$f.bak-peeklock" ]; then mv "$cfg/$f.bak-peeklock" "$cfg/$f"; fi
         done
-        rm -f "$cfg/autostart/swayidle-peeklock.desktop"
+        rm -f "$cfg/autostart/swayidle-peeklock.desktop" "$HOME/.local/share/applications/net.local.peeklock.desktop"
         systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
-    elif [ $desktop = gnome ]; then
+    fi
+    if [ -e "$cfg/autostart/peeklock-idle.desktop" ]; then
         list=$(gsettings get $mk custom-keybindings | sed "s|, '$kbpath'||; s|'$kbpath', ||; s|'$kbpath'||")
         case $list in *"[]") gsettings reset $mk custom-keybindings ;;
                       *) gsettings set $mk custom-keybindings "$list" ;; esac

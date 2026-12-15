@@ -42,7 +42,7 @@ jobs:
           name: peeklock-${{ needs.source.outputs.version }}.tar.gz
           path: packaging/arch
       - run: |
-          pacman -Syu --noconfirm base-devel gtk3 gtk-layer-shell pam libxkbcommon wayland
+          pacman -Syu --noconfirm base-devel gtk3 gtk-layer-shell pam libxkbcommon wayland swayidle
           sed -i "s/^pkgver=.*/pkgver=${{ needs.source.outputs.version }}/" packaging/arch/PKGBUILD
           useradd -m builder && chown -R builder packaging/arch
           cd packaging/arch && su builder -c makepkg

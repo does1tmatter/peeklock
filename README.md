@@ -80,7 +80,7 @@ It writes `~/.local/bin/peeklock-once`, which the hotkey and the idle lock run; 
 
 Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
 
-Remove the package only after running `peeklock-setup --undo`: otherwise the hotkey and idle lock fall back to the desktop's lock screen, but its automatic lock stays off. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
+To remove peeklock, run `peeklock --uninstall`: it undoes the setup for you, then removes the package (or what `make install` put in place) through `sudo`. Other users it set up keep their desktop's automatic lock off; their hotkey and idle lock fall back to the desktop's own lock screen. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
 
 ## Notes
 

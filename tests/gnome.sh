@@ -10,6 +10,10 @@ gnome-shell --headless --wayland --virtual-monitor 1280x800 --mode=ubuntu &> "$o
 for _ in $(seq 60); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.5; done
 export WAYLAND_DISPLAY=wayland-0
 sleep 3
+# What a real Ubuntu session sets; peeklock uses XWayland on GNOME.
+export XDG_CURRENT_DESKTOP=ubuntu:GNOME
+export DISPLAY=$(grep -o 'Using public X11 display :[0-9]*' "$out/gnome-shell.log" | grep -o ':[0-9]*$' || echo :0)
+echo "X11 display: $DISPLAY"
 
 zenity --info --text 'an ordinary app window' &   # peeklock should stay visible above this
 sleep 2

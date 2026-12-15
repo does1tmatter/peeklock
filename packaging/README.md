@@ -94,7 +94,7 @@ The first Ubuntu build downloads about 300 MB of packages. On a slow mirror that
 
 ## The GNOME test
 
-GNOME doesn't support layer-shell, so the dialog is an ordinary window there. Locking and the password check don't depend on the compositor, but where the dialog shows up and whether unlocking finishes do. Unlocking waits for a fade-out animation, which only advances while GNOME draws the window.
+GNOME doesn't support layer-shell, and it ignores keep-on-top and centring for Wayland windows, so on GNOME peeklock opens its dialog through XWayland, where GNOME honours both. Locking and the password check don't depend on the compositor, but where the dialog shows up and whether unlocking finishes do. Unlocking waits for a fade-out animation, which only advances while GNOME draws the window.
 
 `tests/gnome.sh`, run by the `gnome` job:
 

@@ -1075,6 +1075,13 @@ int main(int argc, char **argv)
     }
     xstate = xkb_state_new(xmap);
 
+    /* GNOME has no layer-shell and ignores keep-above and centring for Wayland windows,
+       so the dialog could end up behind other windows. It honours both for X11 windows:
+       use XWayland there, falling back to Wayland without it. GDK_BACKEND still wins. */
+    const char *desktop = g_getenv("XDG_CURRENT_DESKTOP");
+    if (desktop && strstr(desktop, "GNOME") && !g_getenv("GDK_BACKEND"))
+        gdk_set_allowed_backends("x11,wayland");
+
     if (!gtk_init_check(&argc, &argv)) {
         fprintf(stderr, "peeklock: cannot open display\n");
         return 1;

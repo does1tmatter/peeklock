@@ -98,7 +98,7 @@ GNOME doesn't support layer-shell, so the dialog is an ordinary window there. Lo
 
 `tests/gnome.sh`, run by the `gnome` job:
 
-1. Starts headless gnome-shell on a 1280x800 virtual monitor and opens an ordinary window (zenity).
+1. Starts headless gnome-shell in Ubuntu's session mode (Yaru theme, Ubuntu dock, no overview at startup) on a 1280x800 virtual monitor, and opens an ordinary window (zenity).
 2. `tests/type.py` creates a virtual keyboard through `/dev/uinput`.
 3. Starts `peeklock -t 40`. The 40 s auto-unlock is the safety net.
 4. The keyboard types a wrong password, waits 5 s, then types the right one.

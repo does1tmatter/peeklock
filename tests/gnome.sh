@@ -5,7 +5,8 @@ set -u
 out=${OUT:-shots}; mkdir -p "$out"
 export XDG_RUNTIME_DIR=$(mktemp -d)
 
-gnome-shell --headless --wayland --virtual-monitor 1280x800 &> "$out/gnome-shell.log" &
+# Ubuntu's session mode: Yaru theme and the Ubuntu dock, which skips the startup overview.
+gnome-shell --headless --wayland --virtual-monitor 1280x800 --mode=ubuntu &> "$out/gnome-shell.log" &
 for _ in $(seq 60); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.5; done
 export WAYLAND_DISPLAY=wayland-0
 sleep 3

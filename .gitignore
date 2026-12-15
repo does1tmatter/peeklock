@@ -1,3 +1,4 @@
 /peeklock
 *-client-protocol.h
 *-protocol.c
+/dist

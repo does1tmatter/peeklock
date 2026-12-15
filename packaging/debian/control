@@ -1,0 +1,15 @@
+Source: peeklock
+Section: utils
+Priority: optional
+Maintainer: does1tmatter <does1tmatter@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), pkgconf, libgtk-3-dev, libgtk-layer-shell-dev, libpam0g-dev, libxkbcommon-dev, libwayland-dev, libwayland-bin
+Standards-Version: 4.6.2
+Homepage: https://github.com/does1tmatter/peeklock
+
+Package: peeklock
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Suggests: swayidle
+Description: xtrlock-style input locker for Wayland
+ Blocks every keyboard and mouse at the kernel level while the screen keeps
+ updating. Type your login password (checked via PAM) to unlock.

@@ -1,0 +1,26 @@
+# CI rewrites pkgver and drops the matching tarball next to this file.
+pkgname=peeklock
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='xtrlock-style input locker for Wayland'
+arch=('x86_64')
+url='https://github.com/does1tmatter/peeklock'
+license=('LicenseRef-TODO')
+depends=('gtk3' 'gtk-layer-shell' 'pam' 'libxkbcommon' 'wayland')
+optdepends=('swayidle: lock on idle (used by kde-setup.sh)')
+backup=('etc/pam.d/peeklock')
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  make PREFIX=/usr
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  make PREFIX=/usr DESTDIR="$pkgdir" install
+  install -Dm644 packaging/peeklock.pam "$pkgdir/etc/pam.d/peeklock"
+  install -Dm755 kde/setup.sh "$pkgdir/usr/share/peeklock/kde-setup.sh"
+}

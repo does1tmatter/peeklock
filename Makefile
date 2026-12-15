@@ -9,7 +9,7 @@ HEADERS = $(PROTOS:%=%-client-protocol.h)
 CODE    = $(PROTOS:%=%-protocol.c)
 
 peeklock: peeklock.c $(HEADERS) $(CODE)
-	$(CC) $(CFLAGS) -I. peeklock.c $(CODE) -o $@ \
+	$(CC) $(CFLAGS) -I. peeklock.c $(CODE) -o $@ $(LDFLAGS) \
 		$$(pkg-config --cflags --libs $(PKGS)) -lpam -lm
 
 %-client-protocol.h: protocol/%.xml

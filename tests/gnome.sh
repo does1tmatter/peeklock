@@ -5,14 +5,21 @@ set -u
 out=${OUT:-shots}; mkdir -p "$out"
 export XDG_RUNTIME_DIR=$(mktemp -d)
 
-# Ubuntu's session mode: Yaru theme and the Ubuntu dock, which skips the startup overview.
+# Test extension that leaves the Activities overview gnome-shell starts in.
+ext=~/.local/share/gnome-shell/extensions
+mkdir -p "$ext" && cp -r "$(dirname "$0")/hide-overview@peeklock.test" "$ext/"
+
+# Ubuntu's session mode: Yaru theme and the Ubuntu dock, like a real Ubuntu desktop.
 gnome-shell --headless --wayland --virtual-monitor 1280x800 --mode=ubuntu &> "$out/gnome-shell.log" &
 for _ in $(seq 60); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.5; done
 export WAYLAND_DISPLAY=wayland-0
 sleep 3
+gnome-extensions enable hide-overview@peeklock.test
+sleep 2
 
 zenity --info --text 'an ordinary app window' &   # peeklock should stay visible above this
 sleep 2
+gnome-screenshot -f "$out/0-desktop.png"
 
 marker=$(mktemp -u)
 python3 "$(dirname "$0")/type.py" "$PW" "$marker" &

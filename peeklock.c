@@ -625,6 +625,8 @@ static void start_unlock(void)
     g_timeout_add(20, finish_unlock, NULL);
 }
 
+static int error_hold;   /* seconds the "Incorrect password" message stays before the countdown */
+
 static void submit(void)
 {
     if (pwlen == 0)
@@ -646,6 +648,8 @@ static void submit(void)
     update_ui();
     checking = FALSE;
 
+    if (!ok)
+        error_hold = 4;
     if (ok) {
         start_unlock();
     } else if (debug_mode) {
@@ -699,7 +703,9 @@ static gboolean every_second(gpointer unused)
             start_unlock();
             return G_SOURCE_REMOVE;
         }
-        if (!checking) {
+        if (error_hold > 0) {
+            error_hold--;
+        } else if (!checking) {
             char msg[64];
             snprintf(msg, sizeof msg, "Auto-unlock in %d s", timeout_left);
             set_status(msg);

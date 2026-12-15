@@ -32,7 +32,7 @@ sleep 3;  gnome-screenshot -f "$out/1-locked.png"
 overview=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
   --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive)
 echo "overview while locked: $overview"
-sleep 5;  gnome-screenshot -f "$out/2-wrong-password.png"
+sleep 4;  gnome-screenshot -f "$out/2-wrong-password.png"   # PAM rejects it ~5 s after start
 wait $pid
 took=$(( $(date +%s) - start ))
 gnome-screenshot -f "$out/3-unlocked.png"

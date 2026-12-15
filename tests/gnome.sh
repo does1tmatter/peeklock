@@ -13,7 +13,8 @@ sleep 3
 # What a real Ubuntu session sets; peeklock uses XWayland on GNOME.
 export XDG_CURRENT_DESKTOP=ubuntu:GNOME
 export DISPLAY=$(grep -o 'Using public X11 display :[0-9]*' "$out/gnome-shell.log" | grep -o ':[0-9]*$' || echo :0)
-echo "X11 display: $DISPLAY"
+export XAUTHORITY=$(ls "$XDG_RUNTIME_DIR"/.mutter-Xwaylandauth.* 2>/dev/null | head -1)
+echo "X11 display: $DISPLAY, auth: ${XAUTHORITY:-none}"
 
 zenity --info --text 'an ordinary app window' &   # peeklock should stay visible above this
 sleep 2

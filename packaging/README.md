@@ -110,7 +110,7 @@ GNOME doesn't support layer-shell, and it ignores keep-on-top and centring for W
 4. The keyboard types a wrong password, waits 5 s, then types the right one.
 5. Passes if peeklock closed the overview (it sets gnome-shell's `OverviewActive` to false at startup), was still locked after the wrong password, and exits before the 40 s timeout.
 
-Around that it runs `peeklock-setup` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off). After unlocking it checks that peeklock reset Mutter's idle time, then sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. The session manager inhibit can't be tested: headless gnome-shell runs without gnome-session.
+Around that it runs `peeklock-setup` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off). After unlocking it sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. Two things can't be tested headless: the session manager inhibit (no gnome-session), and the Shift tap peeklock sends on unlock to reset the idle time (headless Mutter doesn't read `/dev/input`).
 
 It saves five screenshots (`0-before.png`, still in the overview, `1-locked.png`, `2-wrong-password.png`, `3-unlocked.png`, `4-idle-locked.png`) and the gnome-shell log in the `gnome-screenshots` artifact. Check those for where the dialog appears and whether it stays above the other window.
 

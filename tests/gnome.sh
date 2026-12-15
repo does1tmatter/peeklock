@@ -53,12 +53,10 @@ wait $pid
 took=$(( $(date +%s) - start ))
 gnome-screenshot -f "$out/3-unlocked.png"
 
-idle=$(idletime); echo "Mutter idle time after unlock: ${idle} ms"
 
 [ -e "$marker" ] || fail "unlocked before the right password was typed"
 [[ $overview == *true* ]] && fail "peeklock left the Activities overview open"
 [ $took -lt 40 ] || fail "right password did not unlock (auto-unlock timeout hit)"
-[ "${idle:-99999}" -lt 5000 ] || fail "Mutter still counts the lock as idle time"
 echo "PASS: unlocked after ${took}s"
 
 # Idle lock: with a 16 s screen-blank delay, peeklock-idle should lock after 6 s idle.

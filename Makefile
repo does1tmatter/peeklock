@@ -1,0 +1,27 @@
+CC      ?= cc
+CFLAGS  ?= -O2 -Wall -Wextra
+PREFIX  ?= /usr/local
+PKGS     = gtk+-3.0 gtk-layer-shell-0 xkbcommon wayland-client
+SCANNER ?= wayland-scanner
+
+PROTOS  = blur ext-background-effect-v1
+HEADERS = $(PROTOS:%=%-client-protocol.h)
+CODE    = $(PROTOS:%=%-protocol.c)
+
+peeklock: peeklock.c $(HEADERS) $(CODE)
+	$(CC) $(CFLAGS) -I. peeklock.c $(CODE) -o $@ \
+		$$(pkg-config --cflags --libs $(PKGS)) -lpam -lm
+
+%-client-protocol.h: protocol/%.xml
+	$(SCANNER) client-header $< $@
+
+%-protocol.c: protocol/%.xml
+	$(SCANNER) private-code $< $@
+
+install: peeklock
+	install -Dm755 peeklock $(DESTDIR)$(PREFIX)/bin/peeklock
+
+clean:
+	rm -f peeklock $(HEADERS) $(CODE)
+
+.PHONY: install clean

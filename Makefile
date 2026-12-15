@@ -20,6 +20,7 @@ peeklock: peeklock.c $(HEADERS) $(CODE)
 
 install: peeklock
 	install -Dm755 peeklock $(DESTDIR)$(PREFIX)/bin/peeklock
+	install -Dm755 peeklock-setup $(DESTDIR)$(PREFIX)/bin/peeklock-setup
 
 clean:
 	rm -f peeklock $(HEADERS) $(CODE)

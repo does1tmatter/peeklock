@@ -15,7 +15,7 @@ BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  wayland-devel
 BuildRequires:  pam-devel
-Suggests:       swayidle
+Requires:       swayidle
 
 %description
 Blocks every keyboard and mouse at the kernel level while the screen keeps
@@ -30,10 +30,18 @@ updating. Type your login password (checked via PAM) to unlock.
 %install
 %make_install PREFIX=%{_prefix}
 install -Dm644 packaging/peeklock.pam %{buildroot}%{_sysconfdir}/pam.d/peeklock
-install -Dm755 kde/setup.sh %{buildroot}%{_datadir}/%{name}/kde-setup.sh
+install -Dm644 packaging/70-peeklock.rules %{buildroot}%{_prefix}/lib/udev/rules.d/70-peeklock.rules
+install -Dm644 packaging/peeklock-setup.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/peeklock-setup.desktop
+
+%post
+# Give the seat user access to the input devices now, not at the next boot.
+udevadm control --reload >/dev/null 2>&1 || :
+udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
 
 %files
 %doc README.md
 %{_bindir}/peeklock
+%{_bindir}/peeklock-setup
 %config(noreplace) %{_sysconfdir}/pam.d/peeklock
-%{_datadir}/%{name}/
+%{_prefix}/lib/udev/rules.d/70-peeklock.rules
+%config(noreplace) %{_sysconfdir}/xdg/autostart/peeklock-setup.desktop

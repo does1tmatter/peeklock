@@ -4,4 +4,5 @@
 
 override_dh_auto_install:
 	dh_auto_install -- PREFIX=/usr
-	install -Dm755 kde/setup.sh debian/peeklock/usr/share/peeklock/kde-setup.sh
+	install -Dm644 packaging/70-peeklock.rules debian/peeklock/usr/lib/udev/rules.d/70-peeklock.rules
+	install -Dm644 packaging/peeklock-setup.desktop debian/peeklock/etc/xdg/autostart/peeklock-setup.desktop

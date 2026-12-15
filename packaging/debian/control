@@ -8,8 +8,7 @@ Homepage: https://github.com/does1tmatter/peeklock
 
 Package: peeklock
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Suggests: swayidle
+Depends: ${shlibs:Depends}, ${misc:Depends}, swayidle
 Description: xtrlock-style input locker for Wayland
  Blocks every keyboard and mouse at the kernel level while the screen keeps
  updating. Type your login password (checked via PAM) to unlock.

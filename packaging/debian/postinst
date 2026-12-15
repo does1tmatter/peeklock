@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Give the seat user access to the input devices now, not at the next boot.
+if [ "$1" = configure ]; then
+    udevadm control --reload >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || true
+fi
+#DEBHELPER#

@@ -1,0 +1,148 @@
+#!/bin/sh
+# Make peeklock the lock screen for the current user, on KDE Plasma or GNOME:
+#   a hotkey starts peeklock, and so does going idle; the desktop's own lock screen
+#   no longer starts on its own (idle, resume from sleep).
+#
+#   peeklock-setup           set up (ARGS="-L 8" peeklock-setup: options for peeklock)
+#   peeklock-setup --undo    put the desktop's own lock screen back
+#   peeklock-setup --login   what the packages' autostart entry runs: set up once per user
+#
+# KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300); hotkeys
+#      work from the next login. GNOME: Super+L, idle lock 10 s before the screen would
+#      blank (Settings > Power > Screen Blank); works at once.
+set -e
+IDLE=${IDLE:-300}
+bin=$HOME/.local/bin
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+done=$cfg/peeklock-setup.done
+mk=org.gnome.settings-daemon.plugins.media-keys
+kbpath=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/peeklock/
+case ${XDG_CURRENT_DESKTOP:-} in
+    *KDE*) desktop=kde ;;
+    *GNOME*) desktop=gnome ;;
+    *) desktop=other ;;
+esac
+
+if [ "${1:-}" = --login ]; then
+    if [ -e "$done" ]; then exit 0; fi
+    if [ $desktop = other ]; then mkdir -p "$cfg"; touch "$done"; exit 0; fi
+fi
+
+if [ "${1:-}" = --undo ]; then
+    if [ $desktop = kde ]; then
+        for f in kglobalshortcutsrc kscreenlockerrc; do
+            if [ -e "$cfg/$f.bak-peeklock" ]; then mv "$cfg/$f.bak-peeklock" "$cfg/$f"; fi
+        done
+        rm -f "$cfg/autostart/swayidle-peeklock.desktop"
+        systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
+    elif [ $desktop = gnome ]; then
+        list=$(gsettings get $mk custom-keybindings | sed "s|, '$kbpath'||; s|'$kbpath', ||; s|'$kbpath'||")
+        case $list in *"[]") gsettings reset $mk custom-keybindings ;;
+                      *) gsettings set $mk custom-keybindings "$list" ;; esac
+        for k in name command binding; do gsettings reset "$mk.custom-keybinding:$kbpath" $k; done
+        gsettings reset $mk screensaver
+        gsettings reset org.gnome.desktop.screensaver lock-enabled
+        gsettings reset org.gnome.desktop.screensaver ubuntu-lock-on-suspend 2>/dev/null || true
+        rm -f "$cfg/autostart/peeklock-idle.desktop"
+        pkill -f "$bin/peeklock-idle" || true
+    fi
+    rm -f "$bin/peeklock-once" "$bin/peeklock-idle"
+    mkdir -p "$cfg"; touch "$done"   # so the autostart entry doesn't set it up again
+    echo "done; log out and back in"
+    exit 0
+fi
+
+mkdir -p "$bin" "$cfg/autostart"
+
+# One instance only: a second one can't grab the devices and would show a second dialog.
+# Kept as it is on later runs (edit it to change peeklock's options) unless ARGS is given.
+# Without peeklock (package removed) the desktop's own lock screen takes over.
+if [ ! -e "$bin/peeklock-once" ] || [ -n "${ARGS+set}" ]; then
+    cat > "$bin/peeklock-once" <<EOS
+#!/bin/sh
+command -v peeklock >/dev/null || exec loginctl lock-session
+pgrep -x peeklock >/dev/null || exec peeklock ${ARGS:-}
+EOS
+    chmod +x "$bin/peeklock-once"
+fi
+
+if [ $desktop = kde ]; then
+    command -v swayidle >/dev/null || { echo "install swayidle first" >&2; exit 1; }
+    mkdir -p "$HOME/.local/share/applications"
+    cat > "$HOME/.local/share/applications/net.local.peeklock.desktop" <<EOS
+[Desktop Entry]
+Type=Application
+Name=Lock screen
+Exec=$bin/peeklock-once
+NoDisplay=true
+StartupNotify=false
+X-KDE-GlobalAccel-CommandShortcut=true
+EOS
+    cat > "$cfg/autostart/swayidle-peeklock.desktop" <<EOS
+[Desktop Entry]
+Type=Application
+Name=swayidle (peeklock)
+Exec=swayidle timeout $IDLE $bin/peeklock-once
+X-KDE-autostart-phase=2
+EOS
+    cp -n "$cfg/kglobalshortcutsrc" "$cfg/kglobalshortcutsrc.bak-peeklock" 2>/dev/null || true
+    cp -n "$cfg/kscreenlockerrc" "$cfg/kscreenlockerrc.bak-peeklock" 2>/dev/null || true
+    kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
+    kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
+    kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "none,Screensaver	Meta+L,Lock Session"
+    kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch "Meta+L	Meta+Shift+Q"
+    # Start swayidle now rather than at next login.
+    systemctl --user daemon-reload
+    systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'
+    msg="done; log out and back in for the hotkeys"
+
+elif [ $desktop = gnome ]; then
+    list=$(gsettings get $mk custom-keybindings)
+    case $list in
+        *"$kbpath"*) ;;
+        *"[]") gsettings set $mk custom-keybindings "['$kbpath']" ;;
+        *) gsettings set $mk custom-keybindings "${list%]}, '$kbpath']" ;;
+    esac
+    gsettings set "$mk.custom-keybinding:$kbpath" name 'Lock screen (peeklock)'
+    gsettings set "$mk.custom-keybinding:$kbpath" command "$bin/peeklock-once"
+    gsettings set "$mk.custom-keybinding:$kbpath" binding '<Super>l'
+    gsettings set $mk screensaver "[]"
+    gsettings set org.gnome.desktop.screensaver lock-enabled false
+    gsettings set org.gnome.desktop.screensaver ubuntu-lock-on-suspend false 2>/dev/null || true
+
+    # GNOME has no swayidle-style hook that runs before the screen blanks, so poll Mutter's
+    # idle time. Once per idle period: input has to come back before it locks again.
+    cat > "$bin/peeklock-idle" <<EOS
+#!/bin/sh
+armed=1
+while sleep 5; do
+    delay=\$(gsettings get org.gnome.desktop.session idle-delay | grep -o '[0-9]*\$')
+    idle=\$(gdbus call --session --dest org.gnome.Mutter.IdleMonitor \\
+        --object-path /org/gnome/Mutter/IdleMonitor/Core \\
+        --method org.gnome.Mutter.IdleMonitor.GetIdletime 2>/dev/null | grep -o '[0-9]*' | tail -1)
+    [ "\${delay:-0}" -gt 0 ] && [ -n "\$idle" ] || continue
+    [ \$delay -gt 15 ] && delay=\$((delay - 10))
+    if [ \$idle -lt \$((delay * 1000)) ]; then armed=1
+    elif [ \$armed = 1 ]; then armed=0; $bin/peeklock-once; fi
+done
+EOS
+    chmod +x "$bin/peeklock-idle"
+    cat > "$cfg/autostart/peeklock-idle.desktop" <<EOS
+[Desktop Entry]
+Type=Application
+Name=peeklock idle lock
+Exec=$bin/peeklock-idle
+NoDisplay=true
+EOS
+    pkill -f "$bin/peeklock-idle" || true
+    nohup "$bin/peeklock-idle" >/dev/null 2>&1 &
+    msg="done"
+
+else
+    echo "Not KDE or GNOME. Bind a key to $bin/peeklock-once, and for an idle lock run:"
+    echo "  swayidle timeout $IDLE $bin/peeklock-once"
+    exit 0
+fi
+
+touch "$done"
+echo "$msg"

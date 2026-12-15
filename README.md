@@ -4,7 +4,7 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They install `/etc/pam.d/peeklock` and `/usr/share/peeklock/kde-setup.sh`, so step 2 of the setup is done for you. How they are built and released: [packaging/README.md](packaging/README.md).
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock-setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in (on KDE twice: the hotkeys need one more login). How they are built and released: [packaging/README.md](packaging/README.md).
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
@@ -31,13 +31,18 @@ sudo make install        # installs to /usr/local/bin/peeklock
 
 ## One-time setup
 
-1. **Allow access to input devices.** Add yourself to the `input` group, then log out and back in:
+Only needed when you build it yourself; the packages do all of it.
+
+1. **Allow access to input devices.** Install the udev rule, which gives whoever is logged in at the screen access to keyboards and mice:
 
    ```sh
-   sudo usermod -aG input $USER
+   sudo install -Dm644 packaging/70-peeklock.rules /etc/udev/rules.d/70-peeklock.rules
+   sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input --action=change
    ```
 
-   This also lets any program you run read your keyboard, so only do it on a machine you trust.
+   Or add yourself to the `input` group and log out and back in: `sudo usermod -aG input $USER`.
+
+   **Either way, any program you run can then read your keyboard,** which Wayland normally prevents. The packages turn this on when installed. Only use peeklock on a machine you trust.
 
 2. **Create the PAM file** `/etc/pam.d/peeklock`:
 
@@ -59,19 +64,26 @@ peeklock -a top           # dialog at the top of the screen instead of the centr
 - Set the layout with `-l` to match the one you type your password in. The program can't read your compositor's layout settings.
 - If anything goes wrong, you can unlock from another machine with `ssh yourpc pkill peeklock`. If the program crashes, the kernel gives input back automatically.
 
-## KDE Plasma: use as the lock screen
+## Use as the lock screen (KDE Plasma, GNOME)
+
+The packages run `peeklock-setup` once for each user at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
 
 ```sh
-sudo pacman -S swayidle   # or your distro's package
-kde/setup.sh              # ARGS="-p 20 -L 5" IDLE=300 are the defaults
+peeklock-setup                       # ARGS="-p 20 -L 5" peeklock-setup: options for peeklock
+peeklock-setup --undo                # back to the desktop's own lock screen
 ```
 
-Then log out and back in. Meta+L, Meta+Shift+Q and 5 minutes idle start peeklock. KDE's own lock is unbound and no longer locks on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave menu's "Lock" still bring up KDE's lock: Plasma has no setting to stop that.
+It writes `~/.local/bin/peeklock-once`, which the hotkey and the idle lock run; edit it to change peeklock's options.
 
-To undo: restore `~/.config/kglobalshortcutsrc.bak-peeklock` and `~/.config/kscreenlockerrc.bak-peeklock` (drop the suffix), delete `~/.config/autostart/swayidle-peeklock.desktop`, and log in again.
+- **KDE:** Meta+L, Meta+Shift+Q and 5 minutes idle (`IDLE=300`, through swayidle) start peeklock. The hotkeys work from the next login.
+- **GNOME:** Super+L starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
+
+Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
+
+Remove the package only after running `peeklock-setup --undo`: otherwise the hotkey and idle lock fall back to the desktop's lock screen, but its automatic lock stays off. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
 
 ## Notes
 
-- On sway, Hyprland, river, KDE and other layer-shell compositors, the dialog floats above everything. On GNOME it's an ordinary window.
+- On sway, Hyprland, river, KDE and other layer-shell compositors, the dialog floats above everything. On GNOME it's an XWayland window, centred and kept above the others.
 - Keyboards and mice plugged in while locked are grabbed within a second.
 - This is not a secure session lock. Anyone who can kill the process, through SSH or a TTY your compositor doesn't block, gets input back. Use it to keep people and pets off a screen you want to keep watching.

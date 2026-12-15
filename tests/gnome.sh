@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lock/unlock smoke test under headless GNOME Shell. Run inside dbus-run-session,
+# peeklock-setup, lock/unlock and idle-lock smoke test under headless GNOME Shell. Run inside dbus-run-session,
 # with peeklock installed, $PW as the current user's password and /dev/uinput writable.
 set -u
 out=${OUT:-shots}; mkdir -p "$out"
@@ -15,6 +15,22 @@ export XDG_CURRENT_DESKTOP=ubuntu:GNOME
 export DISPLAY=$(grep -o 'Using public X11 display :[0-9]*' "$out/gnome-shell.log" | grep -o ':[0-9]*$' || echo :0)
 export XAUTHORITY=$(ls "$XDG_RUNTIME_DIR"/.mutter-Xwaylandauth.* 2>/dev/null | head -1)
 echo "X11 display: $DISPLAY, auth: ${XAUTHORITY:-none}"
+
+fail() { echo "FAIL: $*"; exit 1; }
+idletime() { gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core \
+  --method org.gnome.Mutter.IdleMonitor.GetIdletime | grep -o '[0-9]*' | tail -1; }
+
+peeklock-setup || fail "peeklock-setup"
+mk=org.gnome.settings-daemon.plugins.media-keys
+kb=$mk.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/peeklock/
+for k in "$mk custom-keybindings" "$kb binding" "$kb command" "$mk screensaver" "org.gnome.desktop.screensaver lock-enabled"; do
+  echo "$k = $(gsettings get $k)"
+done
+[[ $(gsettings get $mk custom-keybindings) == *peeklock* ]] || fail "Super+L binding not added"
+[ "$(gsettings get $kb binding)" = "'<Super>l'" ] || fail "Super+L binding not set"
+[ "$(gsettings get $mk screensaver)" = "@as []" ] || fail "GNOME's own Super+L still bound"
+[ "$(gsettings get org.gnome.desktop.screensaver lock-enabled)" = false ] || fail "GNOME auto-lock still on"
+pgrep -f peeklock-idle >/dev/null || fail "idle watcher not running"
 
 zenity --info --text 'an ordinary app window' &   # peeklock should stay visible above this
 sleep 2
@@ -37,7 +53,18 @@ wait $pid
 took=$(( $(date +%s) - start ))
 gnome-screenshot -f "$out/3-unlocked.png"
 
-if [ ! -e "$marker" ]; then echo "FAIL: unlocked before the right password was typed"; exit 1; fi
-if [[ $overview == *true* ]]; then echo "FAIL: peeklock left the Activities overview open"; exit 1; fi
-if [ $took -ge 40 ]; then echo "FAIL: right password did not unlock (auto-unlock timeout hit)"; exit 1; fi
+idle=$(idletime); echo "Mutter idle time after unlock: ${idle} ms"
+
+[ -e "$marker" ] || fail "unlocked before the right password was typed"
+[[ $overview == *true* ]] && fail "peeklock left the Activities overview open"
+[ $took -lt 40 ] || fail "right password did not unlock (auto-unlock timeout hit)"
+[ "${idle:-99999}" -lt 5000 ] || fail "Mutter still counts the lock as idle time"
 echo "PASS: unlocked after ${took}s"
+
+# Idle lock: with a 16 s screen-blank delay, peeklock-idle should lock after 6 s idle.
+gsettings set org.gnome.desktop.session idle-delay 16
+for _ in $(seq 25); do pgrep -x peeklock >/dev/null && break; sleep 1; done
+pgrep -x peeklock >/dev/null || fail "idle lock did not start peeklock"
+sleep 2; gnome-screenshot -f "$out/4-idle-locked.png"
+pkill -x peeklock
+echo "PASS: idle lock started peeklock at $(idletime) ms idle"

@@ -6,7 +6,7 @@
  * A small dialog shows one dot per typed character. The password is checked
  * against your normal login password using PAM.
  *
- * Needs read access to /dev/input/event* (e.g. membership in the "input" group).
+ * Needs read access to /dev/input/event* (the packages' udev rule, or the "input" group).
  *
  * Build: make     Usage: peeklock [-l layout] [-v variant] [-o xkb-options]
  *                                 [-t seconds] [-s pam-service] [-a center|top|bottom]
@@ -125,16 +125,16 @@ static gboolean password_ok(const char *pass)
 
 static gboolean inhibit_enabled = TRUE;   /* -i turns this off */
 static GDBusConnection *session_bus;
-static guint32 ss_cookie, pm_cookie;
-static gboolean ss_held, pm_held;
+static guint32 ss_cookie, pm_cookie, gsm_cookie;
+static gboolean ss_held, pm_held, gsm_held;
+#define REASON "Input is locked; the screen should stay visible"
 
 static gboolean dbus_inhibit(const char *name, const char *path, const char *iface,
-                             guint32 *cookie)
+                             GVariant *args, guint32 *cookie)
 {
     GError *err = NULL;
     GVariant *r = g_dbus_connection_call_sync(session_bus, name, path, iface, "Inhibit",
-        g_variant_new("(ss)", "peeklock", "Input is locked; the screen should stay visible"),
-        G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 2000, NULL, &err);
+        args, G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, 2000, NULL, &err);
     if (!r) {
         if (debug_mode)
             fprintf(stderr, "peeklock: %s.Inhibit failed: %s\n", iface, err->message);
@@ -147,9 +147,9 @@ static gboolean dbus_inhibit(const char *name, const char *path, const char *ifa
 }
 
 static void dbus_uninhibit(const char *name, const char *path, const char *iface,
-                           guint32 cookie)
+                           const char *method, guint32 cookie)
 {
-    GVariant *r = g_dbus_connection_call_sync(session_bus, name, path, iface, "UnInhibit",
+    GVariant *r = g_dbus_connection_call_sync(session_bus, name, path, iface, method,
         g_variant_new("(u)", cookie), NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL);
     if (r)
         g_variant_unref(r);
@@ -157,7 +157,8 @@ static void dbus_uninhibit(const char *name, const char *path, const char *iface
 
 /* KDE Plasma (and other desktops implementing these freedesktop interfaces):
    ScreenSaver blocks dimming, screen-off and the lock screen; PowerManagement blocks sleep.
-   Both are dropped automatically if peeklock exits or crashes. */
+   GNOME has neither; its session manager blocks both instead (flags 4 = suspend, 8 = idle).
+   All are dropped automatically if peeklock exits or crashes. */
 static void inhibit_start(void)
 {
     if (!inhibit_enabled)
@@ -166,13 +167,18 @@ static void inhibit_start(void)
     if (!session_bus)
         return;
     ss_held = dbus_inhibit("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
-                           "org.freedesktop.ScreenSaver", &ss_cookie);
+                           "org.freedesktop.ScreenSaver",
+                           g_variant_new("(ss)", "peeklock", REASON), &ss_cookie);
     pm_held = dbus_inhibit("org.freedesktop.PowerManagement",
                            "/org/freedesktop/PowerManagement/Inhibit",
-                           "org.freedesktop.PowerManagement.Inhibit", &pm_cookie);
+                           "org.freedesktop.PowerManagement.Inhibit",
+                           g_variant_new("(ss)", "peeklock", REASON), &pm_cookie);
+    gsm_held = dbus_inhibit("org.gnome.SessionManager", "/org/gnome/SessionManager",
+                            "org.gnome.SessionManager",
+                            g_variant_new("(susu)", "peeklock", 0, REASON, 4 | 8), &gsm_cookie);
     if (debug_mode)
         fprintf(stderr, "peeklock: blocking screen lock: %s, blocking sleep: %s\n",
-                ss_held ? "yes" : "no", pm_held ? "yes" : "no");
+                ss_held || gsm_held ? "yes" : "no", pm_held || gsm_held ? "yes" : "no");
 }
 
 static void inhibit_stop(void)
@@ -181,32 +187,32 @@ static void inhibit_stop(void)
         return;
     if (ss_held)
         dbus_uninhibit("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
-                       "org.freedesktop.ScreenSaver", ss_cookie);
+                       "org.freedesktop.ScreenSaver", "UnInhibit", ss_cookie);
     if (pm_held)
         dbus_uninhibit("org.freedesktop.PowerManagement",
                        "/org/freedesktop/PowerManagement/Inhibit",
-                       "org.freedesktop.PowerManagement.Inhibit", pm_cookie);
-    ss_held = pm_held = FALSE;
+                       "org.freedesktop.PowerManagement.Inhibit", "UnInhibit", pm_cookie);
+    if (gsm_held)
+        dbus_uninhibit("org.gnome.SessionManager", "/org/gnome/SessionManager",
+                       "org.gnome.SessionManager", "Uninhibit", gsm_cookie);
+    ss_held = pm_held = gsm_held = FALSE;
     g_clear_object(&session_bus);
 }
 
-/* GNOME: leave the Activities overview, where the dialog would only be a window thumbnail
-   (input is grabbed, so the user couldn't leave it either). Elsewhere nobody owns
-   org.gnome.Shell and the call fails at once. */
-static void leave_gnome_overview(void)
+/* A call to a GNOME Shell/Mutter service. Elsewhere nobody owns the name and it fails at once. */
+static void gnome_call(const char *name, const char *path, const char *iface,
+                       const char *method, GVariant *args)
 {
     GError *err = NULL;
     GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
     if (!bus)
         return;
-    GVariant *r = g_dbus_connection_call_sync(bus, "org.gnome.Shell", "/org/gnome/Shell",
-        "org.freedesktop.DBus.Properties", "Set",
-        g_variant_new("(ssv)", "org.gnome.Shell", "OverviewActive", g_variant_new_boolean(FALSE)),
+    GVariant *r = g_dbus_connection_call_sync(bus, name, path, iface, method, args,
         NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, NULL, &err);
     if (r)
         g_variant_unref(r);
     else if (debug_mode)
-        fprintf(stderr, "peeklock: leaving the GNOME overview failed: %s\n", err->message);
+        fprintf(stderr, "peeklock: %s.%s failed: %s\n", iface, method, err->message);
     g_clear_error(&err);
     g_object_unref(bus);
 }
@@ -1101,7 +1107,8 @@ int main(int argc, char **argv)
     if (count_keyboards() == 0) {
         fprintf(stderr,
             "peeklock: no keyboard could be opened under /dev/input.\n"
-            "Add yourself to the input group (sudo usermod -aG input $USER, then log out and in).\n");
+            "Install the udev rule from the packages (packaging/70-peeklock.rules), or join the\n"
+            "input group (sudo usermod -aG input $USER, then log out and in).\n");
         return 1;
     }
 
@@ -1118,7 +1125,10 @@ int main(int argc, char **argv)
         if (devs[i].fd >= 0)
             grab_dev(&devs[i]);
 
-    leave_gnome_overview();
+    /* GNOME: leave the Activities overview, where the dialog would only be a window thumbnail
+       (input is grabbed, so the user couldn't leave it either). */
+    gnome_call("org.gnome.Shell", "/org/gnome/Shell", "org.freedesktop.DBus.Properties", "Set",
+        g_variant_new("(ssv)", "org.gnome.Shell", "OverviewActive", g_variant_new_boolean(FALSE)));
     blur_init();
     GtkWidget *win = build_window(anchor);
     gtk_widget_show_all(win);
@@ -1138,6 +1148,10 @@ int main(int argc, char **argv)
     gtk_main();
 
     ungrab_all();
+    /* Mutter saw no input while we held it, so it counts the whole lock as idle time and
+       would blank the screen (or peeklock-setup's idle lock would fire again) right away. */
+    gnome_call("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core",
+               "org.gnome.Mutter.IdleMonitor", "ResetIdletime", NULL);
     inhibit_stop();
     for (int i = 0; i < MAXDEV; i++)
         if (devs[i].fd >= 0)

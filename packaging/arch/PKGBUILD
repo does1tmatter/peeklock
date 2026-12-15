@@ -6,8 +6,7 @@ pkgdesc='xtrlock-style input locker for Wayland'
 arch=('x86_64')
 url='https://github.com/does1tmatter/peeklock'
 license=('LicenseRef-TODO')
-depends=('gtk3' 'gtk-layer-shell' 'pam' 'libxkbcommon' 'wayland')
-optdepends=('swayidle: lock on idle (used by kde-setup.sh)')
+depends=('gtk3' 'gtk-layer-shell' 'pam' 'libxkbcommon' 'wayland' 'swayidle')
 backup=('etc/pam.d/peeklock')
 options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
@@ -22,5 +21,7 @@ package() {
   cd "$pkgname-$pkgver"
   make PREFIX=/usr DESTDIR="$pkgdir" install
   install -Dm644 packaging/peeklock.pam "$pkgdir/etc/pam.d/peeklock"
-  install -Dm755 kde/setup.sh "$pkgdir/usr/share/peeklock/kde-setup.sh"
+  # pacman's udev hook reloads the rules and re-triggers the devices.
+  install -Dm644 packaging/70-peeklock.rules "$pkgdir/usr/lib/udev/rules.d/70-peeklock.rules"
+  install -Dm644 packaging/peeklock-setup.desktop "$pkgdir/etc/xdg/autostart/peeklock-setup.desktop"
 }

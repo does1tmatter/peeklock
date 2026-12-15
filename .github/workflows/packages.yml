@@ -104,7 +104,7 @@ jobs:
           merge-multiple: true
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ./peeklock_*.deb gnome-shell gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell xwayland gnome-screenshot zenity python3-evdev
+          sudo apt-get install -y --no-install-recommends ./peeklock_*.deb gnome-shell gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell xwayland gnome-screenshot zenity python3-evdev dconf-gsettings-backend gnome-settings-daemon-common
           sudo modprobe uinput && sudo chmod 666 /dev/uinput
           echo "$(id -un):peektest" | sudo chpasswd
       - run: PW=peektest OUT=shots dbus-run-session -- tests/gnome.sh

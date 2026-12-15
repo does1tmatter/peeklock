@@ -190,6 +190,27 @@ static void inhibit_stop(void)
     g_clear_object(&session_bus);
 }
 
+/* GNOME: leave the Activities overview, where the dialog would only be a window thumbnail
+   (input is grabbed, so the user couldn't leave it either). Elsewhere nobody owns
+   org.gnome.Shell and the call fails at once. */
+static void leave_gnome_overview(void)
+{
+    GError *err = NULL;
+    GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+    if (!bus)
+        return;
+    GVariant *r = g_dbus_connection_call_sync(bus, "org.gnome.Shell", "/org/gnome/Shell",
+        "org.freedesktop.DBus.Properties", "Set",
+        g_variant_new("(ssv)", "org.gnome.Shell", "OverviewActive", g_variant_new_boolean(FALSE)),
+        NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, NULL, &err);
+    if (r)
+        g_variant_unref(r);
+    else if (debug_mode)
+        fprintf(stderr, "peeklock: leaving the GNOME overview failed: %s\n", err->message);
+    g_clear_error(&err);
+    g_object_unref(bus);
+}
+
 /* ---------- devices ---------- */
 
 /* Is this a keyboard or a pointer we want to block? Switches, power buttons etc. are left alone. */
@@ -1084,6 +1105,7 @@ int main(int argc, char **argv)
         if (devs[i].fd >= 0)
             grab_dev(&devs[i]);
 
+    leave_gnome_overview();
     blur_init();
     GtkWidget *win = build_window(anchor);
     gtk_widget_show_all(win);

@@ -12,7 +12,7 @@ How peeklock is packaged for Arch, Fedora and Ubuntu, how CI builds and tests th
 | `peeklock.pam` | `/etc/pam.d/peeklock` for Arch and Fedora (`auth include login`) |
 | `debian/peeklock.pam` | The same for Debian/Ubuntu (`@include common-auth`), installed by `dh_installpam` |
 | `../.github/workflows/packages.yml` | CI: builds all three, runs the GNOME test, publishes releases |
-| `../tests/gnome.sh`, `../tests/type.py`, `../tests/hide-overview@peeklock.test/` | GNOME lock/unlock smoke test (CI only, see below) |
+| `../tests/gnome.sh`, `../tests/type.py` | GNOME lock/unlock smoke test (CI only, see below) |
 
 All three packages build with the top-level `Makefile` and install the same files:
 
@@ -98,13 +98,13 @@ GNOME doesn't support layer-shell, so the dialog is an ordinary window there. Lo
 
 `tests/gnome.sh`, run by the `gnome` job:
 
-1. Starts headless gnome-shell in Ubuntu's session mode (Yaru theme, Ubuntu dock) on a 1280x800 virtual monitor. gnome-shell starts in the Activities overview, so a small test extension (`hide-overview@peeklock.test`) closes it. Then it opens an ordinary window (zenity).
+1. Starts headless gnome-shell in Ubuntu's session mode (Yaru theme, Ubuntu dock) on a 1280x800 virtual monitor, and opens an ordinary window (zenity). gnome-shell starts in the Activities overview, which also covers a user who locks while the overview is open.
 2. `tests/type.py` creates a virtual keyboard through `/dev/uinput`.
 3. Starts `peeklock -t 40`. The 40 s auto-unlock is the safety net.
 4. The keyboard types a wrong password, waits 5 s, then types the right one.
-5. Passes if peeklock was still locked after the wrong password and exits before the 40 s timeout.
+5. Passes if peeklock closed the overview (it sets gnome-shell's `OverviewActive` to false at startup), was still locked after the wrong password, and exits before the 40 s timeout.
 
-It saves four screenshots (`0-desktop.png` before locking, `1-locked.png`, `2-wrong-password.png`, `3-unlocked.png`) and the gnome-shell log in the `gnome-screenshots` artifact. Check those for where the dialog appears and whether it stays above the other window.
+It saves four screenshots (`0-before.png`, still in the overview, `1-locked.png`, `2-wrong-password.png`, `3-unlocked.png`) and the gnome-shell log in the `gnome-screenshots` artifact. Check those for where the dialog appears and whether it stays above the other window.
 
 **Don't run `tests/gnome.sh` on your own machine.** The virtual keyboard is a real input device, and peeklock grabs every keyboard and mouse, including your real ones. Locally, run it only inside a throwaway VM.
 

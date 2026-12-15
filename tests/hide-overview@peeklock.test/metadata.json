@@ -1,6 +1,0 @@
-{
-  "uuid": "hide-overview@peeklock.test",
-  "name": "Hide overview (peeklock test)",
-  "description": "Leaves the Activities overview gnome-shell opens at startup, so tests/gnome.sh sees the desktop.",
-  "shell-version": ["45", "46", "47", "48", "49", "50"]
-}

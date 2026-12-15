@@ -4,11 +4,12 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`) and Fedora (`.rpm`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They install `/etc/pam.d/peeklock` and `/usr/share/peeklock/kde-setup.sh`, so step 2 of the setup is done for you.
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They install `/etc/pam.d/peeklock` and `/usr/share/peeklock/kde-setup.sh`, so step 2 of the setup is done for you.
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
 sudo dnf install ./peeklock-*.rpm
+sudo apt install ./peeklock_*.deb
 ```
 
 ## Build

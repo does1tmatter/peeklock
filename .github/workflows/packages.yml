@@ -71,9 +71,52 @@ jobs:
           name: fedora
           path: out/*/*.rpm
 
+  deb:
+    needs: source
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: source
+      - run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper pkgconf libgtk-3-dev libgtk-layer-shell-dev libpam0g-dev libxkbcommon-dev libwayland-dev libwayland-bin
+          v=${{ needs.source.outputs.version }}
+          tar xzf peeklock-$v.tar.gz && cd peeklock-$v
+          cp -r packaging/debian debian
+          sed -i "1s/(.*)/($v)/" debian/changelog
+          dpkg-buildpackage -b -us -uc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: '*.deb'
+
+  # Smoke test on GNOME (no layer-shell): install the .deb, lock, type passwords, unlock.
+  gnome:
+    needs: deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ./peeklock_*.deb gnome-shell gnome-screenshot zenity python3-evdev
+          sudo modprobe uinput && sudo chmod 666 /dev/uinput
+          echo "$(id -un):peektest" | sudo chpasswd
+      - run: PW=peektest OUT=shots dbus-run-session -- tests/gnome.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gnome-screenshots
+          path: shots/
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [arch, fedora]
+    needs: [arch, fedora, deb]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -81,6 +124,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: '{source,arch,fedora,deb}'
           merge-multiple: true
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes
         env:

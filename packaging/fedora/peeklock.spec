@@ -40,6 +40,10 @@ udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
 # Fresh install: make peeklock the lock screen now for everyone logged in to a desktop.
 [ $1 -eq 1 ] && %{_prefix}/lib/%{name}/peeklock-setup --sessions >/dev/null 2>&1 || :
 
+%preun
+# Removal (not upgrade): put the desktop's own lock screen back for everyone logged in.
+[ $1 -eq 0 ] && %{_prefix}/lib/%{name}/peeklock-setup --sessions-undo >/dev/null 2>&1 || :
+
 %files
 %license LICENSE protocol/blur.xml protocol/ext-background-effect-v1.xml
 %doc README.md

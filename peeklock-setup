@@ -13,24 +13,28 @@
 #   peeklock --login       what the packages' autostart entry runs: set up once per user
 #   peeklock --sessions    what the packages run after install, as root: --login for
 #                          everyone logged in to a desktop right now
+#   peeklock --sessions-undo   and before removal: --undo for them
 #
 # KDE: HOTKEYS (default Meta+L); swayidle locks after IDLE_MIN idle minutes and before sleep.
 # GNOME: one hotkey (default Super+L); locks 10 s before the screen would blank (Settings >
 #        Power > Screen Blank, which IDLE_MIN sets when it's in the config file) and before sleep.
 set -e
 case ${1:-} in
-    --setup|--config|--status|--undo|--uninstall|--login|--sessions) ;;
+    --setup|--config|--status|--undo|--uninstall|--login|--sessions|--sessions-undo) ;;
     *) echo "usage: peeklock --setup | --config | --status | --undo | --uninstall   (peeklock -h: lock options)" >&2
        exit 2 ;;
 esac
-if [ "$1" = --sessions ]; then
-    if [ "$(id -u)" != 0 ]; then echo "peeklock --sessions: run as root" >&2; exit 1; fi
+if [ "$1" = --sessions ] || [ "$1" = --sessions-undo ]; then
+    if [ "$(id -u)" != 0 ]; then echo "peeklock $1: run as root" >&2; exit 1; fi
+    if [ "$1" = --sessions ]; then what=--login; else what=--undo; fi
     # Each user's systemd instance runs it inside their session (desktop, D-Bus, display).
     for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
         case $(loginctl show-session "$s" -p Type --value) in wayland|x11) ;; *) continue ;; esac
         loginctl show-session "$s" -p Name --value
     done | sort -u | while read -r user; do
-        systemd-run --user --machine="$user@" --wait --collect --quiet "$0" --login || true
+        # PEEKLOCK_REMOVING: the package is going, so a later reinstall should set them up again.
+        systemd-run --user --machine="$user@" --wait --collect --quiet \
+            --setenv=PEEKLOCK_REMOVING=$([ $what = --undo ] && echo 1) "$0" $what || true
     done
     exit 0
 fi
@@ -358,7 +362,8 @@ if [ "${1:-}" = --undo ]; then
         pkill -f "$bin/peeklock-idle" || true
     fi
     rm -f "$bin/peeklock-once" "$bin/peeklock-idle"
-    mkdir -p "$cfg"; touch "$done"   # so the autostart entry doesn't set it up again
+    if [ -n "${PEEKLOCK_REMOVING:-}" ]; then rm -f "$done"
+    else mkdir -p "$cfg"; touch "$done"; fi   # so the autostart entry doesn't set it up again
     done_msg "Back to the desktop's own lock screen"
     exit 0
 fi

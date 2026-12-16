@@ -83,7 +83,7 @@ peeklock --uninstall                 # --undo, then remove peeklock
 
 Either way the desktop's own lock no longer starts on idle or after sleep; peeklock locks before sleep instead (unless you turn that off), so the computer wakes up locked. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
 
-`peeklock --uninstall` undoes the setup for you, then removes the package (or what `make install` put in place) through `sudo`. Other users it set up keep their desktop's automatic lock off; their hotkey and idle lock fall back to the desktop's own lock screen. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
+Removing the package (`pacman -R`, `dnf remove`, `apt remove`) first puts the desktop's own lock screen back for everyone logged in; `peeklock --uninstall` does the same for you and then removes the package (or what `make install` put in place) through `sudo`. Other users it set up keep their desktop's automatic lock off; their hotkey and idle lock fall back to the desktop's own lock screen. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
 
 ## Notes
 

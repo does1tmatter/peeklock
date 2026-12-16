@@ -75,10 +75,10 @@ peeklock --status                    # what is and isn't set up yet
 peeklock --undo                      # back to the desktop's own lock screen
 ```
 
-`peeklock --config` asks for the keyboard layout you type your password in, the panel opacity, the dialog position (KDE), automatic checking after N characters, and the idle time, and saves them in `~/.config/peeklock.conf` (you can also edit that and run `peeklock --setup`). Without it: your desktop's first keyboard layout, automatic opacity, centred, Enter to check, 5 minutes idle on KDE and GNOME's screen-blank delay on GNOME.
+`peeklock --config` asks for the keyboard layout you type your password in, the hotkeys, the panel opacity, the dialog position (KDE), automatic checking after N characters, and the idle time, and saves them in `~/.config/peeklock.conf` (you can also edit that and run `peeklock --setup`). Without it: your desktop's first keyboard layout, Meta+L (Super+L), automatic opacity, centred, Enter to check, 5 minutes idle on KDE and GNOME's screen-blank delay on GNOME.
 
-- **KDE:** Meta+L, Meta+Shift+Q and going idle (through swayidle) start peeklock.
-- **GNOME:** Super+L starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
+- **KDE:** the hotkeys (Meta+L unless you pick others; several are fine) and going idle (through swayidle) start peeklock. KDE's own lock keeps Meta+L if you give peeklock other keys.
+- **GNOME:** the hotkey (Super+L unless you pick another; one only) starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
 
 Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
 

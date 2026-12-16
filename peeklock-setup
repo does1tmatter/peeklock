@@ -40,7 +40,7 @@ done=$cfg/peeklock-setup.done
 conf=$cfg/peeklock.conf
 mk=org.gnome.settings-daemon.plugins.media-keys
 # KDE's shortcut daemon, to change hotkeys live (the config files cover later logins).
-# Keys are Qt key codes: Meta+L 268435532, Meta+Shift+Q 301989969, Screensaver 16777402.
+# Keys are Qt key codes (see qt_code): Meta+L 268435532, Screensaver 16777402.
 kga() { gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
     --method org.kde.KGlobalAccel."$@" >/dev/null 2>&1; }
 kgid="['net.local.peeklock.desktop','_launch','Lock screen','Lock screen']"
@@ -64,10 +64,66 @@ case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
     *) OK='+' BAD='x' DASH='-' ARROW='>' ;;
 esac
 done_msg() { printf '%s%s%s %s\n' "$G" "$OK" "$N" "$1"; }
-case $desktop in kde) hotkey="Meta+L" ;; gnome) hotkey="Super+L" ;; *) hotkey= ;; esac
+
+# Hotkeys are stored as "Meta+L,Meta+Shift+Q". combo_canon prints one combination's canonical
+# spelling (any case; Super and Win mean Meta) or fails.
+combo_canon() {
+    mods= key=
+    for p in $(echo "$1" | tr + ' '); do
+        if [ -n "$key" ]; then return 1; fi   # the key comes last
+        case $(echo "$p" | tr A-Z a-z) in
+            meta|super|win) mods="$mods Meta" ;;
+            ctrl|control) mods="$mods Ctrl" ;;
+            alt) mods="$mods Alt" ;;
+            shift) mods="$mods Shift" ;;
+            [a-z]|[0-9]) key=$(echo "$p" | tr a-z A-Z) ;;
+            f[1-9]|f1[0-2]) key=F${p#?} ;;
+            pause) key=Pause ;;
+            print) key=Print ;;
+            scrolllock) key=ScrollLock ;;
+            *) return 1 ;;
+        esac
+    done
+    if [ -z "$key" ]; then return 1; fi
+    # A letter or digit needs Meta, Ctrl or Alt: otherwise typing it would lock.
+    case $key in [A-Z0-9]) case $mods in *Meta*|*Ctrl*|*Alt*) ;; *) return 1 ;; esac ;; esac
+    out=
+    for m in Meta Ctrl Alt Shift; do case " $mods " in *" $m "*) out=$out$m+ ;; esac; done
+    echo "$out$key"
+}
+qt_code() {   # KDE's (Qt's) number for a canonical combination
+    c=0
+    for p in $(echo "$1" | tr + ' '); do
+        case $p in
+            Meta) c=$((c + 268435456)) ;;
+            Ctrl) c=$((c + 67108864)) ;;
+            Alt) c=$((c + 134217728)) ;;
+            Shift) c=$((c + 33554432)) ;;
+            F*) c=$((c + 16777263 + ${p#F})) ;;
+            Pause) c=$((c + 16777224)) ;;
+            Print) c=$((c + 16777225)) ;;
+            ScrollLock) c=$((c + 16777254)) ;;
+            *) c=$((c + $(printf %d "'$p"))) ;;
+        esac
+    done
+    echo $c
+}
+gnome_combo() {   # GNOME's spelling: <Super><Shift>q
+    out=
+    for p in $(echo "$1" | tr + ' '); do
+        case $p in
+            Meta) out="$out<Super>" ;;
+            Ctrl|Alt|Shift) out="$out<$p>" ;;
+            [A-Z]) out="$out$(echo "$p" | tr A-Z a-z)" ;;
+            ScrollLock) out="${out}Scroll_Lock" ;;
+            *) out="$out$p" ;;
+        esac
+    done
+    echo "$out"
+}
 
 # Settings: defaults, overridden by the config file.
-LAYOUT= OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN=
+LAYOUT= HOTKEYS=Meta+L OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN=
 if [ -r "$conf" ]; then . "$conf"; fi
 idle_from_conf=${IDLE_MIN:+yes}
 if [ -z "$LAYOUT" ]; then   # the desktop's first layout: peeklock can't read the compositor's
@@ -87,6 +143,9 @@ if [ -z "$IDLE_MIN" ]; then
     fi
 fi
 args="-l $LAYOUT"
+if [ $desktop = gnome ]; then HOTKEYS=${HOTKEYS%%,*}; fi   # GNOME: one custom shortcut, one key
+shown_keys=$(echo "$HOTKEYS" | sed 's/,/, /g')
+if [ $desktop = gnome ]; then shown_keys=$(echo "$shown_keys" | sed 's/Meta/Super/g'); fi
 if [ "$OPACITY" != auto ]; then args="$args -p $OPACITY"; fi
 if [ "$POSITION" != center ]; then args="$args -a $POSITION"; fi
 if [ "$AUTOLEN" != 0 ]; then args="$args -L $AUTOLEN"; fi
@@ -94,8 +153,9 @@ if [ "$AUTOLEN" != 0 ]; then args="$args -L $AUTOLEN"; fi
 if [ "$1" = --config ]; then
     if [ ! -t 0 ]; then echo "peeklock --config asks questions: run it in a terminal" >&2; exit 1; fi
     n=0
-    if [ $desktop = gnome ]; then total=4; else total=5; fi
-    ask() {   # ask VARIABLE TITLE HELP CHECK: until CHECK accepts the answer; Enter keeps the value
+    if [ $desktop = gnome ]; then total=5; else total=6; fi
+    ask() {   # ask VARIABLE TITLE HELP CHECK: until CHECK accepts the answer (it may print a
+              # cleaned-up value to store); Enter keeps the value
         eval "cur=\$$1"
         n=$((n + 1))
         printf '\n  %s%s/%s%s  %s%s%s\n' "$D" $n $total "$N" "$B" "$2" "$N"
@@ -104,7 +164,8 @@ if [ "$1" = --config ]; then
             printf '       %s [%s] ' "$ARROW" "$cur"
             read -r a || { printf '\n\nNothing saved.\n'; exit 1; }
             a=${a:-$cur}
-            if err=$($4 "$a"); then eval "$1=\$a"; return; fi
+            if out=$($4 "$a"); then eval "$1=\${out:-\$a}"; return; fi
+            err=$out
             printf '       %s%s %s%s\n' "$R" "$BAD" "$err" "$N"
         done
     }
@@ -116,6 +177,22 @@ if [ "$1" = --config ]; then
             if [ -e $lst ] && ! grep -q "^  $l " $lst; then echo "unknown layout: $l"; return 1; fi
         done
     }
+    hotkeys_ok() {
+        list=
+        for k in $(echo "$1" | tr , ' '); do
+            if ! c=$(combo_canon "$k"); then
+                echo "can't use \"$k\": modifiers then a letter, digit, F1-F12, Pause, Print or ScrollLock;"
+                echo "       a letter or digit needs Meta, Ctrl or Alt"
+                return 1
+            fi
+            list=${list:+$list,}$c
+        done
+        if [ -z "$list" ]; then echo "at least one key combination"; return 1; fi
+        if [ $desktop = gnome ] && [ "$list" != "${list%%,*}" ]; then
+            echo "GNOME takes one key combination here"; return 1
+        fi
+        echo "$list"
+    }
     opacity_ok() { [ "$1" = auto ] || in_range "$1" 0 100 || { echo "a number from 0 to 100, or auto"; return 1; }; }
     position_ok() { case $1 in center|top|bottom) ;; *) echo "center, top or bottom"; return 1 ;; esac; }
     autolen_ok() { in_range "$1" 0 256 || { echo "a number; 0 turns it off"; return 1; }; }
@@ -124,6 +201,11 @@ if [ "$1" = --config ]; then
     printf '%speeklock settings%s\n' "$B" "$N"
     printf '%sEnter keeps the value in [brackets]. Ctrl+C quits without saving.%s\n' "$D" "$N"
     ask LAYOUT "Keyboard layout" "The layout you type your password in, e.g. us or us,lt" layout_ok
+    if [ $desktop = gnome ]; then
+        ask HOTKEYS "Hotkey" "One key combination, e.g. Meta+L (Meta = Super/Windows key)" hotkeys_ok
+    else
+        ask HOTKEYS "Hotkeys" "e.g. Meta+L, or several: Meta+L, Meta+Shift+Q (Meta = Windows key)" hotkeys_ok
+    fi
     ask OPACITY "Panel opacity" "0-100, or auto (55; 62 where the desktop blurs behind it)" opacity_ok
     if [ $desktop != gnome ]; then
         ask POSITION "Dialog position" "center, top or bottom" position_ok
@@ -137,6 +219,7 @@ if [ "$1" = --config ]; then
     cat > "$conf" <<EOS
 # peeklock settings: change them with peeklock --config, or edit and run peeklock --setup.
 LAYOUT=$LAYOUT
+HOTKEYS=$HOTKEYS
 OPACITY=$OPACITY
 POSITION=$POSITION
 AUTOLEN=$AUTOLEN
@@ -192,12 +275,12 @@ if [ "$1" = --status ]; then
         if [ "$IDLE_MIN" = 0 ]; then row "$D$DASH$N" "idle lock" "${D}off$N"
         else check "idle lock" "after $IDLE_MIN min (swayidle)" "not running: $setup" \
             pgrep -f "swayidle.*peeklock-once"; fi
-        check "hotkey" "Meta+L, Meta+Shift+Q" "not active: $setup" kde_hotkey
+        check "hotkey" "$shown_keys" "not active: $setup" kde_hotkey
     elif [ $desktop = gnome ]; then
         check "own auto-lock" "off" "still on: $setup" \
             is gsettings get org.gnome.desktop.screensaver lock-enabled
         check "idle lock" "after $IDLE_MIN min" "not running: $setup" pgrep -f "$bin/peeklock-idle"
-        check "hotkey" "Super+L" "not set: $setup" gnome_hotkey
+        check "hotkey" "$shown_keys" "not set: $setup" gnome_hotkey
     else
         row "$D$DASH$N" "hotkey, idle lock" "${D}not KDE or GNOME: bind a key to ~/.local/bin/peeklock-once$N"
     fi
@@ -205,6 +288,7 @@ if [ "$1" = --status ]; then
     printf '\n  %sSettings%s %s(peeklock --config to change)%s\n' "$B" "$N" "$D" "$N"
     setting() { printf '    %-18s %s\n' "$1" "$2"; }
     setting layout "$LAYOUT"
+    setting hotkeys "$shown_keys"
     setting opacity "$OPACITY"
     if [ $desktop != gnome ]; then setting position "$POSITION"; fi
     if [ "$AUTOLEN" = 0 ]; then setting auto-check off
@@ -305,15 +389,28 @@ EOS
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
     reload_kscreenlocker
-    kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "none,Screensaver	Meta+L,Lock Session"
-    kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch "Meta+L	Meta+Shift+Q"
+    # KDE's own lock keeps its keys (Screensaver, Meta+L) unless peeklock takes Meta+L.
+    codes=
+    for k in $(echo "$HOTKEYS" | tr , ' '); do codes=${codes:+$codes, }$(qt_code "$k"); done
+    case ",$HOTKEYS," in
+        *,Meta+L,*) ksm_keys=Screensaver ksm_codes=16777402 ;;
+        *) ksm_keys="Screensaver	Meta+L" ksm_codes="16777402, 268435532" ;;
+    esac
+    kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "$ksm_keys,Screensaver	Meta+L,Lock Session"
+    kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop \
+        --key _launch "$(echo "$HOTKEYS" | tr , '\t')"
     # Start swayidle now rather than at next login.
     systemctl --user daemon-reload
     if [ "$IDLE_MIN" != 0 ]; then systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'; fi
     # Free Meta+L first: KDE won't give a key that's taken to another action.
-    if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[]" && kga doRegister "$kgid" &&
-       kga setShortcut "$kgid" "[268435532, 301989969]" 6; then   # 6: present (live) + no autoload
+    if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[$ksm_codes]" && kga doRegister "$kgid" &&
+       got=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
+           --method org.kde.KGlobalAccel.setShortcut "$kgid" "[$codes]" 6); then   # 6: live, no autoload
         hotkeys_live=yes
+        # KDE leaves out keys another shortcut already has.
+        for k in $(echo "$HOTKEYS" | tr , ' '); do
+            case "$got" in *"$(qt_code "$k")"*) ;; *) taken="${taken:+$taken, }$k" ;; esac
+        done
     else
         hotkeys_live=
     fi
@@ -327,8 +424,9 @@ elif [ $desktop = gnome ]; then
     esac
     gsettings set "$mk.custom-keybinding:$kbpath" name 'Lock screen (peeklock)'
     gsettings set "$mk.custom-keybinding:$kbpath" command "$bin/peeklock-once"
-    gsettings set "$mk.custom-keybinding:$kbpath" binding '<Super>l'
-    gsettings set $mk screensaver "[]"
+    gsettings set "$mk.custom-keybinding:$kbpath" binding "$(gnome_combo "$HOTKEYS")"
+    # GNOME's own lock keeps Super+L unless peeklock takes it.
+    if [ "$HOTKEYS" = Meta+L ]; then gsettings set $mk screensaver "[]"; else gsettings reset $mk screensaver; fi
     gsettings set org.gnome.desktop.screensaver lock-enabled false
     gsettings set org.gnome.desktop.screensaver ubuntu-lock-on-suspend false 2>/dev/null || true
     if [ -n "$idle_from_conf" ]; then gsettings set org.gnome.desktop.session idle-delay $((IDLE_MIN * 60)); fi
@@ -369,5 +467,9 @@ fi
 
 touch "$done"
 if [ "$IDLE_MIN" = 0 ]; then idle="no idle lock"; else idle="locks after $IDLE_MIN idle minutes"; fi
-done_msg "peeklock is your lock screen: $hotkey, and it $idle"
-if [ -z "$hotkeys_live" ]; then echo "  $hotkey works after you log out and back in"; fi
+done_msg "peeklock is your lock screen: $shown_keys, and it $idle"
+if [ -z "$hotkeys_live" ]; then echo "  $shown_keys work after you log out and back in"; fi
+if [ -n "${taken:-}" ]; then
+    printf '%s%s %s is already used by another shortcut: pick another with peeklock --config%s\n' \
+        "$R" "$BAD" "$taken" "$N"
+fi

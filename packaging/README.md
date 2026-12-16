@@ -19,7 +19,7 @@ How peeklock is packaged for Arch, Fedora and Ubuntu, how CI builds and tests th
 
 All three packages build with the top-level `Makefile` and install the same files:
 
-- `/usr/bin/peeklock`, and `/usr/lib/peeklock/peeklock-setup`, the script behind `peeklock --setup`, `--status`, `--undo`, `--uninstall`
+- `/usr/bin/peeklock`, and `/usr/lib/peeklock/peeklock-setup`, the script behind `peeklock --setup`, `--config`, `--status`, `--undo`, `--uninstall`
 - `/etc/pam.d/peeklock`, kept across upgrades if the user edits it
 - `/usr/lib/udev/rules.d/70-peeklock.rules`
 - `/etc/xdg/autostart/peeklock-setup.desktop`

@@ -1049,8 +1049,9 @@ static void usage(const char *argv0)
 {
     fprintf(stderr,
         "usage: %s [options]\n"
-        "       %s --setup | --status | --undo | --uninstall\n"
-        "               make peeklock the lock screen / check that / undo it / remove peeklock\n"
+        "       %s --setup | --config | --status | --undo | --uninstall\n"
+        "               make peeklock the lock screen / change its settings / check the setup /\n"
+        "               undo it / remove peeklock\n"
         "  -l LAYOUT    keyboard layout, e.g. us, lt, \"us,lt\" (default: $XKB_DEFAULT_LAYOUT or us)\n"
         "  -v VARIANT   layout variant\n"
         "  -o OPTIONS   xkb options\n"

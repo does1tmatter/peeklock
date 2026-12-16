@@ -69,14 +69,15 @@ peeklock -a top           # dialog at the top of the screen instead of the centr
 The packages run `peeklock --setup` once for each user at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
 
 ```sh
-peeklock --setup                     # ARGS="-p 20 -L 5" peeklock --setup: options for peeklock
+peeklock --setup                     # make it the lock screen
+peeklock --config                    # change its settings (asks, then sets up again)
 peeklock --status                    # what is and isn't set up yet
 peeklock --undo                      # back to the desktop's own lock screen
 ```
 
-It writes `~/.local/bin/peeklock-once`, which the hotkey and the idle lock run; edit it to change peeklock's options.
+`peeklock --config` asks for the keyboard layout you type your password in, the panel opacity, the dialog position (KDE), automatic checking after N characters, and the idle time, and saves them in `~/.config/peeklock.conf` (you can also edit that and run `peeklock --setup`). Without it: your desktop's first keyboard layout, automatic opacity, centred, Enter to check, 5 minutes idle on KDE and GNOME's screen-blank delay on GNOME.
 
-- **KDE:** Meta+L, Meta+Shift+Q and 5 minutes idle (`IDLE=300`, through swayidle) start peeklock.
+- **KDE:** Meta+L, Meta+Shift+Q and going idle (through swayidle) start peeklock.
 - **GNOME:** Super+L starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
 
 Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.

@@ -4,25 +4,26 @@
 #   no longer starts on its own (idle, resume from sleep).
 #
 # peeklock runs this (from $PREFIX/lib/peeklock) for its --word options:
-#   peeklock --setup       set up (ARGS="-L 8" peeklock --setup: options for peeklock)
+#   peeklock --setup       set up, with the settings from ~/.config/peeklock.conf
+#   peeklock --config      ask for those settings, save them, then set up
 #   peeklock --status      show what is and isn't set up
 #   peeklock --undo        put the desktop's own lock screen back
 #   peeklock --uninstall   --undo, then remove peeklock (package or make install)
 #   peeklock --login       what the packages' autostart entry runs: set up once per user
 #
-# KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300).
-# GNOME: Super+L, idle lock 10 s before the screen would
-#      blank (Settings > Power > Screen Blank); works at once.
+# KDE: Meta+L and Meta+Shift+Q; swayidle locks after IDLE_MIN idle minutes.
+# GNOME: Super+L; locks 10 s before the screen would blank (Settings > Power > Screen Blank,
+#        which IDLE_MIN sets when it's in the config file).
 set -e
 case ${1:-} in
-    --setup|--status|--undo|--uninstall|--login) ;;
-    *) echo "usage: peeklock --setup | --status | --undo | --uninstall   (peeklock -h: lock options)" >&2
+    --setup|--config|--status|--undo|--uninstall|--login) ;;
+    *) echo "usage: peeklock --setup | --config | --status | --undo | --uninstall   (peeklock -h: lock options)" >&2
        exit 2 ;;
 esac
-IDLE=${IDLE:-300}
 bin=$HOME/.local/bin
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 done=$cfg/peeklock-setup.done
+conf=$cfg/peeklock.conf
 mk=org.gnome.settings-daemon.plugins.media-keys
 # KDE's shortcut daemon, to change hotkeys live (the config files cover later logins).
 # Keys are Qt key codes: Meta+L 268435532, Meta+Shift+Q 301989969, Screensaver 16777402.
@@ -37,6 +38,79 @@ case ${XDG_CURRENT_DESKTOP:-} in
     *GNOME*) desktop=gnome ;;
     *) desktop=other ;;
 esac
+
+# Settings: defaults, overridden by the config file.
+LAYOUT= OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN=
+if [ -r "$conf" ]; then . "$conf"; fi
+idle_from_conf=${IDLE_MIN:+yes}
+if [ -z "$LAYOUT" ]; then   # the desktop's first layout: peeklock can't read the compositor's
+    case $desktop in
+        kde) LAYOUT=$(kreadconfig6 --file kxkbrc --group Layout --key LayoutList 2>/dev/null | cut -d, -f1) ;;
+        gnome) LAYOUT=$(gsettings get org.gnome.desktop.input-sources sources 2>/dev/null |
+                        sed -n "s/^[^']*'xkb', '\([a-z]*\).*/\1/p") ;;
+    esac
+    LAYOUT=${LAYOUT:-us}
+fi
+if [ -z "$IDLE_MIN" ]; then
+    if [ $desktop = gnome ]; then
+        d=$(gsettings get org.gnome.desktop.session idle-delay 2>/dev/null | grep -o '[0-9]*$' || true)
+        IDLE_MIN=$(( ${d:-300} / 60 ))
+    else
+        IDLE_MIN=5
+    fi
+fi
+args="-l $LAYOUT"
+if [ "$OPACITY" != auto ]; then args="$args -p $OPACITY"; fi
+if [ "$POSITION" != center ]; then args="$args -a $POSITION"; fi
+if [ "$AUTOLEN" != 0 ]; then args="$args -L $AUTOLEN"; fi
+
+if [ "$1" = --config ]; then
+    if [ ! -t 0 ]; then echo "peeklock --config asks questions: run it in a terminal" >&2; exit 1; fi
+    ask() {   # ask VARIABLE QUESTION CHECK: until CHECK accepts the answer; Enter keeps the value
+        eval "cur=\$$1"
+        while :; do
+            printf '%s [%s]: ' "$2" "$cur"
+            read -r a || { echo; echo "Nothing saved."; exit 1; }
+            a=${a:-$cur}
+            if $3 "$a"; then eval "$1=\$a"; return; fi
+        done
+    }
+    in_range() { case $1 in ""|*[!0-9]*) false ;; *) [ "$1" -ge $2 ] && [ "$1" -le $3 ] ;; esac; }
+    layout_ok() {
+        case $1 in ""|*[!a-z,]*) echo "  letters and commas only, e.g. us or us,lt"; return 1 ;; esac
+        lst=/usr/share/X11/xkb/rules/evdev.lst
+        for l in $(echo "$1" | tr , ' '); do
+            if [ -e $lst ] && ! grep -q "^  $l " $lst; then echo "  unknown layout: $l"; return 1; fi
+        done
+    }
+    opacity_ok() { [ "$1" = auto ] || in_range "$1" 0 100 || { echo "  0 to 100, or auto"; return 1; }; }
+    position_ok() { case $1 in center|top|bottom) ;; *) echo "  center, top or bottom"; return 1 ;; esac; }
+    autolen_ok() { in_range "$1" 0 256 || { echo "  a number; 0 = off"; return 1; }; }
+    idle_ok() { in_range "$1" 0 1440 || { echo "  minutes; 0 = never"; return 1; }; }
+
+    echo "peeklock settings. Enter keeps the value in [brackets]; Ctrl+C quits without saving."
+    echo
+    ask LAYOUT "Keyboard layout you type your password in" layout_ok
+    ask OPACITY "Dialog panel opacity, 0-100 (auto: 55, or 62 with blur)" opacity_ok
+    if [ $desktop != gnome ]; then ask POSITION "Dialog position: center, top or bottom" position_ok; fi
+    echo "Check the password without Enter once this many characters are typed."
+    echo "Only for a password of exactly that length; any other length then never unlocks."
+    ask AUTOLEN "Characters, 0 = off" autolen_ok
+    if [ $desktop = gnome ]; then echo "On GNOME this also sets when the screen blanks (Settings > Power)."; fi
+    ask IDLE_MIN "Lock after this many idle minutes (0 = never)" idle_ok
+    mkdir -p "$cfg"
+    cat > "$conf" <<EOS
+# peeklock settings: change them with peeklock --config, or edit and run peeklock --setup.
+LAYOUT=$LAYOUT
+OPACITY=$OPACITY
+POSITION=$POSITION
+AUTOLEN=$AUTOLEN
+IDLE_MIN=$IDLE_MIN
+EOS
+    echo
+    echo "Saved to $conf"
+    exec "$0" --setup
+fi
 
 if [ "${1:-}" = --login ]; then
     if [ -e "$done" ]; then exit 0; fi
@@ -62,6 +136,7 @@ if [ "$1" = --status ]; then
     check "PAM file /etc/pam.d/peeklock" "reinstall the package" test -e /etc/pam.d/peeklock
     check "keyboards readable" "log out and back in after installing (udev rule), or join the input group" keyboards_readable
     check "set up for $(id -un)" "log out and back in, or run peeklock --setup" test -x "$bin/peeklock-once"
+    echo "      peeklock options: $args   (peeklock --config to change)"
     is() { [ "$("$@" 2>/dev/null)" = false ]; }   # is COMMAND: prints false
     kde_hotkey() {
         ! gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
@@ -71,7 +146,9 @@ if [ "$1" = --status ]; then
     if [ $desktop = kde ]; then
         check "KDE auto-lock off" "run peeklock --setup" \
             is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
-        check "idle lock running (swayidle)" "log out and back in" pgrep -f "swayidle.*peeklock-once"
+        if [ "$IDLE_MIN" != 0 ]; then
+            check "idle lock running (swayidle)" "run peeklock --setup" pgrep -f "swayidle.*peeklock-once"
+        fi
         check "hotkey active" "run peeklock --setup, or log out and back in" kde_hotkey
     elif [ $desktop = gnome ]; then
         check "GNOME auto-lock off" "run peeklock --setup" \
@@ -93,7 +170,7 @@ if [ "${1:-}" = --uninstall ]; then
         sudo rm -fv "$exe" "$lib/peeklock-setup" /etc/udev/rules.d/70-peeklock.rules
         sudo rmdir "$lib" 2>/dev/null || true
     fi
-    rm -f "$done" "$bin/peeklock-once"   # a later reinstall sets this user up again
+    rm -f "$done" "$conf" "$bin/peeklock-once"   # a later reinstall sets this user up afresh
     echo "peeklock removed. Other users it set up keep their desktop's automatic lock off:"
     echo "they can turn it back on in their desktop's settings."
     exit 0
@@ -101,7 +178,8 @@ fi
 
 if [ "${1:-}" = --undo ]; then
     # By what was set up, not by $XDG_CURRENT_DESKTOP: --uninstall may run from a TTY.
-    if [ -e "$cfg/autostart/swayidle-peeklock.desktop" ]; then
+    if [ -e "$HOME/.local/share/applications/net.local.peeklock.desktop" ] ||
+       [ -e "$cfg/autostart/swayidle-peeklock.desktop" ]; then
         # Only the keys setup wrote: KDE rewrites these files, so a backup would undo other changes.
         kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --delete
         kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume --delete
@@ -134,16 +212,14 @@ fi
 mkdir -p "$bin" "$cfg/autostart"
 
 # One instance only: a second one can't grab the devices and would show a second dialog.
-# Kept as it is on later runs (edit it to change peeklock's options) unless ARGS is given.
 # Without peeklock (package removed) the desktop's own lock screen takes over.
-if [ ! -e "$bin/peeklock-once" ] || [ -n "${ARGS+set}" ]; then
-    cat > "$bin/peeklock-once" <<EOS
+cat > "$bin/peeklock-once" <<EOS
 #!/bin/sh
+# Written by peeklock --setup from $conf; change settings with peeklock --config.
 command -v peeklock >/dev/null || exec loginctl lock-session
-pgrep -x peeklock >/dev/null || exec peeklock ${ARGS:-}
+pgrep -x peeklock >/dev/null || exec peeklock $args
 EOS
-    chmod +x "$bin/peeklock-once"
-fi
+chmod +x "$bin/peeklock-once"
 
 if [ $desktop = kde ]; then
     command -v swayidle >/dev/null || { echo "install swayidle first" >&2; exit 1; }
@@ -157,13 +233,18 @@ NoDisplay=true
 StartupNotify=false
 X-KDE-GlobalAccel-CommandShortcut=true
 EOS
-    cat > "$cfg/autostart/swayidle-peeklock.desktop" <<EOS
+    systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
+    if [ "$IDLE_MIN" = 0 ]; then
+        rm -f "$cfg/autostart/swayidle-peeklock.desktop"
+    else
+        cat > "$cfg/autostart/swayidle-peeklock.desktop" <<EOS
 [Desktop Entry]
 Type=Application
 Name=swayidle (peeklock)
-Exec=swayidle timeout $IDLE $bin/peeklock-once
+Exec=swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once
 X-KDE-autostart-phase=2
 EOS
+    fi
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
     reload_kscreenlocker
@@ -171,7 +252,7 @@ EOS
     kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch "Meta+L	Meta+Shift+Q"
     # Start swayidle now rather than at next login.
     systemctl --user daemon-reload
-    systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'
+    if [ "$IDLE_MIN" != 0 ]; then systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'; fi
     # Free Meta+L first: KDE won't give a key that's taken to another action.
     if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[]" && kga doRegister "$kgid" &&
        kga setForeignShortcut "$kgid" "[268435532, 301989969]"; then
@@ -193,6 +274,7 @@ elif [ $desktop = gnome ]; then
     gsettings set $mk screensaver "[]"
     gsettings set org.gnome.desktop.screensaver lock-enabled false
     gsettings set org.gnome.desktop.screensaver ubuntu-lock-on-suspend false 2>/dev/null || true
+    if [ -n "$idle_from_conf" ]; then gsettings set org.gnome.desktop.session idle-delay $((IDLE_MIN * 60)); fi
 
     # GNOME has no swayidle-style hook that runs before the screen blanks, so poll Mutter's
     # idle time. Once per idle period: input has to come back before it locks again.
@@ -224,7 +306,7 @@ EOS
 
 else
     echo "Not KDE or GNOME. Bind a key to $bin/peeklock-once, and for an idle lock run:"
-    echo "  swayidle timeout $IDLE $bin/peeklock-once"
+    echo "  swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once"
     exit 0
 fi
 

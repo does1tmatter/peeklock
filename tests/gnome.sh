@@ -21,6 +21,7 @@ idletime() { gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-p
   --method org.gnome.Mutter.IdleMonitor.GetIdletime | grep -o '[0-9]*' | tail -1; }
 
 peeklock --setup || fail "peeklock --setup"
+grep -q -- '-l us' ~/.local/bin/peeklock-once || fail "keyboard layout not taken from GNOME's input sources"
 mk=org.gnome.settings-daemon.plugins.media-keys
 kb=$mk.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/peeklock/
 for k in "$mk custom-keybindings" "$kb binding" "$kb command" "$mk screensaver" "org.gnome.desktop.screensaver lock-enabled"; do

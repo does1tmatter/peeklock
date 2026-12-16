@@ -3,7 +3,7 @@
 **An xtrlock-style screen locker for Wayland.** Your screen keeps updating, but nothing can be clicked or typed until you enter your password.
 
 <p align="center">
-  <img src="docs/unlock.png" alt="The peeklock dialog unlocking: the padlock's shackle pops up and swings open" width="560">
+  <img src="docs/unlock.png" alt="The peeklock dialog: a password is typed as dots, then the padlock's shackle pops up and swings open" width="560">
 </p>
 
 - **Watch, don't touch.** Every keyboard and mouse is blocked at the kernel level, so videos, builds and dashboards stay visible while locked.

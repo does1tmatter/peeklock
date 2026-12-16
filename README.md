@@ -4,7 +4,7 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup`, which makes peeklock the lock screen on KDE and GNOME with sensible defaults (`peeklock --config` changes them). Setup runs right after installing for everyone logged in to a desktop, and at the next login for everyone else. How they are built and released: [packaging/README.md](packaging/README.md).
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup`, which makes peeklock the lock screen on KDE and GNOME with sensible defaults (`peeklock --config` changes them). Setup runs right after installing for everyone logged in to a desktop, and at the next login for everyone else. Upgrades don't rerun it: run `peeklock --setup` after an upgrade to pick up what's new. `peeklock --version` shows the installed version. How they are built and released: [packaging/README.md](packaging/README.md).
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
@@ -61,7 +61,7 @@ peeklock -a top           # dialog at the top of the screen instead of the centr
 ```
 
 - **Enter** checks the password. **Backspace** deletes one character. **Escape** clears what you typed.
-- Set the layout with `-l` to match the one you type your password in. The program can't read your compositor's layout settings.
+- Set the layout with `-l` to match the one you type your password in: peeklock itself can't read your compositor's layout settings. (The hotkey and idle lock set up by `peeklock --setup` use your desktop's first layout, or the one you pick in `--config`.)
 - If anything goes wrong, you can unlock from another machine with `ssh yourpc pkill peeklock`. If the program crashes, the kernel gives input back automatically.
 
 ## Use as the lock screen (KDE Plasma, GNOME)

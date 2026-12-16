@@ -11,6 +11,7 @@ How peeklock is packaged for Arch, Fedora and Ubuntu, how CI builds and tests th
 | `debian/` | Ubuntu/Debian package (`.deb`), native format. Copied to `debian/` at the source root at build time |
 | `peeklock.pam` | `/etc/pam.d/peeklock` for Arch and Fedora (`auth include login`) |
 | `debian/peeklock.pam` | The same for Debian/Ubuntu (`@include common-auth`), installed by `dh_installpam` |
+| `debian/copyright` | Licenses for the `.deb` (see Licenses below) |
 | `70-peeklock.rules` | udev rule: the user at the seat may open keyboards, mice, touchpads, touchscreens and tablets |
 | `peeklock-setup.desktop` | `/etc/xdg/autostart` entry that runs `peeklock --login` at each login; it sets up once per user |
 | `debian/postinst` | Reloads udev and re-triggers input devices after install (Fedora: `%post`; Arch: pacman's own udev hook), and on a fresh install sets up logged-in users |
@@ -51,16 +52,16 @@ The `.deb` is built on Ubuntu 24.04, so it installs on 24.04 and newer, but not 
 - On a `v1.2.3` tag, the version is `1.2.3`.
 - Otherwise it comes from `git describe`: `1.2.3.r4.gabc1234` means 4 commits after `v1.2.3`. Before the first tag it is `0.0.0.r<commits>.g<hash>`. These sort correctly in pacman, rpm and dpkg.
 
-CI writes this version into the PKGBUILD, the spec and `debian/changelog` before building. The versions committed in those files (`0.1.0`) are only used for local builds.
+CI writes this version into the PKGBUILD, the spec and `debian/changelog` before building, and each package passes it to `make VERSION=...`, so `peeklock --version` shows it (a plain `make` uses `git describe`). The versions committed in those files (`0.1.0`) are only used for local builds and don't need bumping for a release.
 
 ## Releasing
 
 ```sh
-git tag v0.1.0
-git push origin master v0.1.0
+git tag -a v0.2.0 -m "peeklock 0.2.0"
+git push origin master v0.2.0
 ```
 
-The `release` job creates the GitHub Release, with notes generated from the commits since the last tag, once the three packages are built and the GNOME test has passed.
+The `release` job creates the GitHub Release, with notes generated from the commits since the last tag, once the three packages are built and the GNOME test has passed. Don't move or delete a tag once its release is out: people's packages carry that version.
 
 **Licenses:** peeklock is GPL-3.0-or-later (`LICENSE`). The binary also contains code generated from `protocol/blur.xml` (LGPL-2.1-or-later) and `protocol/ext-background-effect-v1.xml` (MIT), so the packages declare `GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT` and ship those files' notices: Arch in `/usr/share/licenses/peeklock/`, Fedora with `%license`, Debian in `debian/copyright`.
 
@@ -111,7 +112,7 @@ GNOME doesn't support layer-shell, and it ignores keep-on-top and centring for W
 4. The keyboard types a wrong password, waits 5 s, then types the right one.
 5. Passes if peeklock closed the overview (it sets gnome-shell's `OverviewActive` to false at startup), was still locked after the wrong password, and exits before the 40 s timeout.
 
-Around that it runs `peeklock --setup` and `peeklock --status` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off). After unlocking it sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. Two things can't be tested headless: the session manager inhibit (no gnome-session), and the Shift tap peeklock sends on unlock to reset the idle time (headless Mutter doesn't read `/dev/input`).
+Around that it runs `peeklock --setup` and `peeklock --status` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off, keyboard layout taken from GNOME's input sources). After unlocking it sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. Three things can't be tested headless: the session manager inhibit (no gnome-session), the Shift tap peeklock sends on unlock to reset the idle time (headless Mutter doesn't read `/dev/input`), and lock before sleep (no suspend). KDE isn't tested in CI at all.
 
 It saves five screenshots (`0-before.png`, still in the overview, `1-locked.png`, `2-wrong-password.png`, `3-unlocked.png`, `4-idle-locked.png`) and the gnome-shell log in the `gnome-screenshots` artifact. Check those for where the dialog appears and whether it stays above the other window.
 
@@ -127,3 +128,5 @@ Many facts are written down in several places. When one changes, update all of t
 | New installed file | `Makefile` `install` target if it's general, otherwise each of: `package()` in the PKGBUILD, `%install` and `%files` in the spec, `override_dh_auto_install` in `debian/rules` |
 | PAM setup | `peeklock.pam` and `debian/peeklock.pam` |
 | Description | `pkgdesc` (PKGBUILD), `Summary`/`%description` (spec), `Description` (debian/control) |
+| New setting | In `peeklock-setup`: its default (`LAYOUT= HOTKEYS=...` line), an `ask` in `--config` and the config file it writes, a `setting` row in `--status`; the top-level README's `--config` paragraph |
+| License | `LICENSE`, `license=` (PKGBUILD), `License:`/`%license` (spec), `debian/copyright`, the README's License section |

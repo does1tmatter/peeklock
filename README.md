@@ -4,7 +4,7 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in (on KDE twice: the hotkeys need one more login). How they are built and released: [packaging/README.md](packaging/README.md).
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in, or run `peeklock --setup` to start right away. How they are built and released: [packaging/README.md](packaging/README.md).
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
@@ -76,7 +76,7 @@ peeklock --undo                      # back to the desktop's own lock screen
 
 It writes `~/.local/bin/peeklock-once`, which the hotkey and the idle lock run; edit it to change peeklock's options.
 
-- **KDE:** Meta+L, Meta+Shift+Q and 5 minutes idle (`IDLE=300`, through swayidle) start peeklock. The hotkeys work from the next login.
+- **KDE:** Meta+L, Meta+Shift+Q and 5 minutes idle (`IDLE=300`, through swayidle) start peeklock.
 - **GNOME:** Super+L starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
 
 Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.

@@ -10,8 +10,8 @@
 #   peeklock --uninstall   --undo, then remove peeklock (package or make install)
 #   peeklock --login       what the packages' autostart entry runs: set up once per user
 #
-# KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300); hotkeys
-#      work from the next login. GNOME: Super+L, idle lock 10 s before the screen would
+# KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300).
+# GNOME: Super+L, idle lock 10 s before the screen would
 #      blank (Settings > Power > Screen Blank); works at once.
 set -e
 case ${1:-} in
@@ -24,6 +24,13 @@ bin=$HOME/.local/bin
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 done=$cfg/peeklock-setup.done
 mk=org.gnome.settings-daemon.plugins.media-keys
+# KDE's shortcut daemon, to change hotkeys live (the config files cover later logins).
+# Keys are Qt key codes: Meta+L 268435532, Meta+Shift+Q 301989969, Screensaver 16777402.
+kga() { gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
+    --method org.kde.KGlobalAccel."$@" >/dev/null 2>&1; }
+kgid="['net.local.peeklock.desktop','_launch','Lock screen','Lock screen']"
+reload_kscreenlocker() { gdbus call --session --dest org.freedesktop.ScreenSaver --object-path /ScreenSaver \
+    --method org.kde.screensaver.configure >/dev/null 2>&1 || true; }
 kbpath=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/peeklock/
 case ${XDG_CURRENT_DESKTOP:-} in
     *KDE*) desktop=kde ;;
@@ -65,7 +72,7 @@ if [ "$1" = --status ]; then
         check "KDE auto-lock off" "run peeklock --setup" \
             is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
         check "idle lock running (swayidle)" "log out and back in" pgrep -f "swayidle.*peeklock-once"
-        check "hotkey active" "log out and back in once more" kde_hotkey
+        check "hotkey active" "run peeklock --setup, or log out and back in" kde_hotkey
     elif [ $desktop = gnome ]; then
         check "GNOME auto-lock off" "run peeklock --setup" \
             is gsettings get org.gnome.desktop.screensaver lock-enabled
@@ -98,8 +105,11 @@ if [ "${1:-}" = --undo ]; then
         # Only the keys setup wrote: KDE rewrites these files, so a backup would undo other changes.
         kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --delete
         kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume --delete
+        reload_kscreenlocker
         kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "Screensaver	Meta+L,Screensaver	Meta+L,Lock Session"
         kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch --delete
+        kga setForeignShortcut "$kgid" "[]" || true
+        kga setForeignShortcut "['ksmserver','Lock Session','','']" "[16777402, 268435532]" || true
         rm -f "$cfg/kglobalshortcutsrc.bak-peeklock" "$cfg/kscreenlockerrc.bak-peeklock"   # from older versions
         rm -f "$cfg/autostart/swayidle-peeklock.desktop" "$HOME/.local/share/applications/net.local.peeklock.desktop"
         systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
@@ -117,7 +127,7 @@ if [ "${1:-}" = --undo ]; then
     fi
     rm -f "$bin/peeklock-once" "$bin/peeklock-idle"
     mkdir -p "$cfg"; touch "$done"   # so the autostart entry doesn't set it up again
-    echo "done; log out and back in"
+    echo "done"
     exit 0
 fi
 
@@ -156,12 +166,19 @@ X-KDE-autostart-phase=2
 EOS
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
+    reload_kscreenlocker
     kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "none,Screensaver	Meta+L,Lock Session"
     kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch "Meta+L	Meta+Shift+Q"
     # Start swayidle now rather than at next login.
     systemctl --user daemon-reload
     systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'
-    msg="done; log out and back in for the hotkeys"
+    # Free Meta+L first: KDE won't give a key that's taken to another action.
+    if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[]" && kga doRegister "$kgid" &&
+       kga setForeignShortcut "$kgid" "[268435532, 301989969]"; then
+        msg="done"
+    else
+        msg="done; log out and back in for the hotkeys"
+    fi
 
 elif [ $desktop = gnome ]; then
     list=$(gsettings get $mk custom-keybindings)

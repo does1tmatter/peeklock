@@ -4,7 +4,7 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock-setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in (on KDE twice: the hotkeys need one more login). How they are built and released: [packaging/README.md](packaging/README.md).
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in (on KDE twice: the hotkeys need one more login). How they are built and released: [packaging/README.md](packaging/README.md).
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
@@ -66,12 +66,12 @@ peeklock -a top           # dialog at the top of the screen instead of the centr
 
 ## Use as the lock screen (KDE Plasma, GNOME)
 
-The packages run `peeklock-setup` once for each user at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
+The packages run `peeklock --setup` once for each user at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
 
 ```sh
-peeklock-setup                       # ARGS="-p 20 -L 5" peeklock-setup: options for peeklock
-peeklock-setup --check               # what is and isn't set up yet
-peeklock-setup --undo                # back to the desktop's own lock screen
+peeklock --setup                     # ARGS="-p 20 -L 5" peeklock --setup: options for peeklock
+peeklock --status                    # what is and isn't set up yet
+peeklock --undo                      # back to the desktop's own lock screen
 ```
 
 It writes `~/.local/bin/peeklock-once`, which the hotkey and the idle lock run; edit it to change peeklock's options.

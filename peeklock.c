@@ -220,7 +220,7 @@ static void gnome_call(const char *name, const char *path, const char *iface,
 /* ---------- devices ---------- */
 
 /* The compositor saw no input while we held it, so it counts the whole lock as idle time and
-   would blank the screen (or peeklock-setup's idle lock would fire again) right after unlock.
+   would blank the screen (or the idle lock from peeklock --setup would fire again) right after unlock.
    A Shift tap written to an ungrabbed keyboard reaches it like a real one and resets that. */
 static void poke_compositor(void)
 {
@@ -1049,7 +1049,8 @@ static void usage(const char *argv0)
 {
     fprintf(stderr,
         "usage: %s [options]\n"
-        "       %s --uninstall   undo peeklock-setup for you, then remove peeklock\n"
+        "       %s --setup | --status | --undo | --uninstall\n"
+        "               make peeklock the lock screen / check that / undo it / remove peeklock\n"
         "  -l LAYOUT    keyboard layout, e.g. us, lt, \"us,lt\" (default: $XKB_DEFAULT_LAYOUT or us)\n"
         "  -v VARIANT   layout variant\n"
         "  -o OPTIONS   xkb options\n"
@@ -1069,9 +1070,11 @@ int main(int argc, char **argv)
 {
     const char *layout = NULL, *variant = NULL, *options = NULL, *anchor = "center";
     int opt;
-    if (argc == 2 && strcmp(argv[1], "--uninstall") == 0) {
-        execlp("peeklock-setup", "peeklock-setup", "--uninstall", (char *)NULL);
-        perror("peeklock: peeklock-setup");
+    /* --setup, --status, ...: desktop settings, kept in a shell script (it's all gsettings,
+       kwriteconfig6 and file writes), which checks the option itself. */
+    if (argc >= 2 && strncmp(argv[1], "--", 2) == 0 && argv[1][2]) {
+        execv(SETUP, argv);
+        perror("peeklock: " SETUP);
         return 1;
     }
     while ((opt = getopt(argc, argv, "l:v:o:t:s:a:p:L:dnih")) != -1) {

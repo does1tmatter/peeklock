@@ -9,7 +9,7 @@ HEADERS = $(PROTOS:%=%-client-protocol.h)
 CODE    = $(PROTOS:%=%-protocol.c)
 
 peeklock: peeklock.c $(HEADERS) $(CODE)
-	$(CC) $(CFLAGS) -I. peeklock.c $(CODE) -o $@ $(LDFLAGS) \
+	$(CC) $(CFLAGS) -DSETUP='"$(PREFIX)/lib/peeklock/peeklock-setup"' -I. peeklock.c $(CODE) -o $@ $(LDFLAGS) \
 		$$(pkg-config --cflags --libs $(PKGS)) -lpam -lm
 
 %-client-protocol.h: protocol/%.xml
@@ -20,7 +20,7 @@ peeklock: peeklock.c $(HEADERS) $(CODE)
 
 install: peeklock
 	install -Dm755 peeklock $(DESTDIR)$(PREFIX)/bin/peeklock
-	install -Dm755 peeklock-setup $(DESTDIR)$(PREFIX)/bin/peeklock-setup
+	install -Dm755 peeklock-setup $(DESTDIR)$(PREFIX)/lib/peeklock/peeklock-setup
 
 clean:
 	rm -f peeklock $(HEADERS) $(CODE)

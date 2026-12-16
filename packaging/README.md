@@ -12,19 +12,19 @@ How peeklock is packaged for Arch, Fedora and Ubuntu, how CI builds and tests th
 | `peeklock.pam` | `/etc/pam.d/peeklock` for Arch and Fedora (`auth include login`) |
 | `debian/peeklock.pam` | The same for Debian/Ubuntu (`@include common-auth`), installed by `dh_installpam` |
 | `70-peeklock.rules` | udev rule: the user at the seat may open keyboards, mice, touchpads, touchscreens and tablets |
-| `peeklock-setup.desktop` | `/etc/xdg/autostart` entry that runs `peeklock-setup --login` at each login; it sets up once per user |
+| `peeklock-setup.desktop` | `/etc/xdg/autostart` entry that runs `peeklock --login` at each login; it sets up once per user |
 | `debian/postinst` | Reloads udev and re-triggers input devices after install (Fedora: `%post`; Arch: pacman's own udev hook) |
 | `../.github/workflows/packages.yml` | CI: builds all three, runs the GNOME test, publishes releases |
 | `../tests/gnome.sh`, `../tests/type.py` | GNOME lock/unlock smoke test (CI only, see below) |
 
 All three packages build with the top-level `Makefile` and install the same files:
 
-- `/usr/bin/peeklock` and `/usr/bin/peeklock-setup`
+- `/usr/bin/peeklock`, and `/usr/lib/peeklock/peeklock-setup`, the script behind `peeklock --setup`, `--status`, `--undo`, `--uninstall`
 - `/etc/pam.d/peeklock`, kept across upgrades if the user edits it
 - `/usr/lib/udev/rules.d/70-peeklock.rules`
 - `/etc/xdg/autostart/peeklock-setup.desktop`
 
-`swayidle` is a dependency everywhere: `peeklock-setup` uses it for the idle lock on KDE.
+`swayidle` is a dependency everywhere: `peeklock --setup` uses it for the idle lock on KDE.
 
 A package can't change users' desktop settings itself: install scripts run as root, outside any session, and distro policy forbids touching home directories. So the autostart entry does it, as each user, at their next login.
 
@@ -110,7 +110,7 @@ GNOME doesn't support layer-shell, and it ignores keep-on-top and centring for W
 4. The keyboard types a wrong password, waits 5 s, then types the right one.
 5. Passes if peeklock closed the overview (it sets gnome-shell's `OverviewActive` to false at startup), was still locked after the wrong password, and exits before the 40 s timeout.
 
-Around that it runs `peeklock-setup` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off). After unlocking it sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. Two things can't be tested headless: the session manager inhibit (no gnome-session), and the Shift tap peeklock sends on unlock to reset the idle time (headless Mutter doesn't read `/dev/input`).
+Around that it runs `peeklock --setup` and `peeklock --status` first and checks the GNOME settings it writes (Super+L binding, GNOME's own Super+L unbound, auto-lock off). After unlocking it sets a 16 s screen-blank delay and checks that `peeklock-idle` starts peeklock. Two things can't be tested headless: the session manager inhibit (no gnome-session), and the Shift tap peeklock sends on unlock to reset the idle time (headless Mutter doesn't read `/dev/input`).
 
 It saves five screenshots (`0-before.png`, still in the overview, `1-locked.png`, `2-wrong-password.png`, `3-unlocked.png`, `4-idle-locked.png`) and the gnome-shell log in the `gnome-screenshots` artifact. Check those for where the dialog appears and whether it stays above the other window.
 

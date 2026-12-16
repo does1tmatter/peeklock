@@ -41,7 +41,7 @@ udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
 %files
 %doc README.md
 %{_bindir}/peeklock
-%{_bindir}/peeklock-setup
+%{_prefix}/lib/%{name}/
 %config(noreplace) %{_sysconfdir}/pam.d/peeklock
 %{_prefix}/lib/udev/rules.d/70-peeklock.rules
 %config(noreplace) %{_sysconfdir}/xdg/autostart/peeklock-setup.desktop

@@ -2,7 +2,7 @@
 Type=Application
 Name=peeklock setup
 Comment=Makes peeklock the lock screen, once per user
-Exec=peeklock-setup --login
+Exec=peeklock --login
 NoDisplay=true
 X-GNOME-Autostart-Phase=Applications
 X-KDE-autostart-phase=2

@@ -1,5 +1,5 @@
 #!/bin/bash
-# peeklock-setup, lock/unlock and idle-lock smoke test under headless GNOME Shell. Run inside dbus-run-session,
+# peeklock --setup, lock/unlock and idle-lock smoke test under headless GNOME Shell. Run inside dbus-run-session,
 # with peeklock installed, $PW as the current user's password and /dev/uinput writable.
 set -u
 out=${OUT:-shots}; mkdir -p "$out"
@@ -20,7 +20,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 idletime() { gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core \
   --method org.gnome.Mutter.IdleMonitor.GetIdletime | grep -o '[0-9]*' | tail -1; }
 
-peeklock-setup || fail "peeklock-setup"
+peeklock --setup || fail "peeklock --setup"
 mk=org.gnome.settings-daemon.plugins.media-keys
 kb=$mk.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/peeklock/
 for k in "$mk custom-keybindings" "$kb binding" "$kb command" "$mk screensaver" "org.gnome.desktop.screensaver lock-enabled"; do
@@ -40,7 +40,7 @@ marker=$(mktemp -u)
 python3 "$(dirname "$0")/type.py" "$PW" "$marker" &
 sleep 1
 sudo chmod a+r /dev/input/event*                # instead of the input group
-peeklock-setup --check || fail "peeklock-setup --check"
+peeklock --status || fail "peeklock --status"
 
 start=$(date +%s)
 peeklock -t 40 &

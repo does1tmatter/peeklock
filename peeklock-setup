@@ -3,16 +3,22 @@
 #   a hotkey starts peeklock, and so does going idle; the desktop's own lock screen
 #   no longer starts on its own (idle, resume from sleep).
 #
-#   peeklock-setup           set up (ARGS="-L 8" peeklock-setup: options for peeklock)
-#   peeklock-setup --undo    put the desktop's own lock screen back
-#   peeklock-setup --login   what the packages' autostart entry runs: set up once per user
-#   peeklock-setup --uninstall  --undo, then remove peeklock (package or make install)
-#   peeklock-setup --check   show what is and isn't set up
+# peeklock runs this (from $PREFIX/lib/peeklock) for its --word options:
+#   peeklock --setup       set up (ARGS="-L 8" peeklock --setup: options for peeklock)
+#   peeklock --status      show what is and isn't set up
+#   peeklock --undo        put the desktop's own lock screen back
+#   peeklock --uninstall   --undo, then remove peeklock (package or make install)
+#   peeklock --login       what the packages' autostart entry runs: set up once per user
 #
 # KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300); hotkeys
 #      work from the next login. GNOME: Super+L, idle lock 10 s before the screen would
 #      blank (Settings > Power > Screen Blank); works at once.
 set -e
+case ${1:-} in
+    --setup|--status|--undo|--uninstall|--login) ;;
+    *) echo "usage: peeklock --setup | --status | --undo | --uninstall   (peeklock -h: lock options)" >&2
+       exit 2 ;;
+esac
 IDLE=${IDLE:-300}
 bin=$HOME/.local/bin
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -30,7 +36,7 @@ if [ "${1:-}" = --login ]; then
     if [ $desktop = other ]; then mkdir -p "$cfg"; touch "$done"; exit 0; fi
 fi
 
-if [ "${1:-}" = --check ]; then
+if [ "$1" = --status ]; then
     rc=0
     check() {   # check DESCRIPTION HINT COMMAND...
         d=$1 h=$2; shift 2
@@ -48,7 +54,7 @@ if [ "${1:-}" = --check ]; then
     check "peeklock installed" "install the package" command -v peeklock
     check "PAM file /etc/pam.d/peeklock" "reinstall the package" test -e /etc/pam.d/peeklock
     check "keyboards readable" "log out and back in after installing (udev rule), or join the input group" keyboards_readable
-    check "set up for $(id -un)" "log out and back in, or run peeklock-setup" test -x "$bin/peeklock-once"
+    check "set up for $(id -un)" "log out and back in, or run peeklock --setup" test -x "$bin/peeklock-once"
     is() { [ "$("$@" 2>/dev/null)" = false ]; }   # is COMMAND: prints false
     kde_hotkey() {
         ! gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
@@ -56,15 +62,15 @@ if [ "${1:-}" = --check ]; then
     }
     gnome_hotkey() { gsettings get $mk custom-keybindings | grep -q "$kbpath"; }
     if [ $desktop = kde ]; then
-        check "KDE auto-lock off" "run peeklock-setup" \
+        check "KDE auto-lock off" "run peeklock --setup" \
             is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
         check "idle lock running (swayidle)" "log out and back in" pgrep -f "swayidle.*peeklock-once"
         check "hotkey active" "log out and back in once more" kde_hotkey
     elif [ $desktop = gnome ]; then
-        check "GNOME auto-lock off" "run peeklock-setup" \
+        check "GNOME auto-lock off" "run peeklock --setup" \
             is gsettings get org.gnome.desktop.screensaver lock-enabled
         check "idle lock running" "log out and back in" pgrep -f "$bin/peeklock-idle"
-        check "Super+L hotkey" "run peeklock-setup" gnome_hotkey
+        check "Super+L hotkey" "run peeklock --setup" gnome_hotkey
     fi
     exit $rc
 fi
@@ -75,7 +81,10 @@ if [ "${1:-}" = --uninstall ]; then
     if pacman -Qqo "$exe" >/dev/null 2>&1; then sudo pacman -R peeklock
     elif rpm -qf "$exe" >/dev/null 2>&1; then sudo dnf remove peeklock
     elif dpkg -S "$exe" >/dev/null 2>&1; then sudo apt purge peeklock
-    else sudo rm -fv "$exe" "$(dirname "$exe")/peeklock-setup" /etc/udev/rules.d/70-peeklock.rules
+    else
+        lib=$(dirname "$(dirname "$exe")")/lib/peeklock
+        sudo rm -fv "$exe" "$lib/peeklock-setup" /etc/udev/rules.d/70-peeklock.rules
+        sudo rmdir "$lib" 2>/dev/null || true
     fi
     rm -f "$done" "$bin/peeklock-once"   # a later reinstall sets this user up again
     echo "peeklock removed. Other users it set up keep their desktop's automatic lock off:"

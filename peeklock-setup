@@ -170,9 +170,9 @@ if [ "$1" = --status ]; then
         [ $n -gt 0 ]
     }
     is() { [ "$("$@" 2>/dev/null)" = false ]; }   # is COMMAND: prints false
-    kde_hotkey() {
-        ! gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
-            --method org.kde.KGlobalAccel.shortcut "['net.local.peeklock.desktop','_launch','','']" | grep -q '\[\]'
+    kde_hotkey() {   # keys assigned is not enough: KDE ignores them until the shortcut is live
+        gdbus call --session --dest org.kde.kglobalaccel --object-path /component/net_local_peeklock_desktop \
+            --method org.kde.kglobalaccel.Component.isActive | grep -q true
     }
     gnome_hotkey() { gsettings get $mk custom-keybindings | grep -q "$kbpath"; }
     case " $(id -nG) " in *" input "*) access="input group" ;; *) access="udev rule" ;; esac
@@ -241,7 +241,9 @@ if [ "${1:-}" = --undo ]; then
         reload_kscreenlocker
         kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "Screensaver	Meta+L,Screensaver	Meta+L,Lock Session"
         kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch --delete
-        kga setForeignShortcut "$kgid" "[]" || true
+        # Release the keys before the .desktop file goes: KDE drops the component with the file,
+        # and a key still grabbed for it crashes KWin (and the session) on the next press.
+        kga unregister net.local.peeklock.desktop _launch || true
         kga setForeignShortcut "['ksmserver','Lock Session','','']" "[16777402, 268435532]" || true
         rm -f "$cfg/kglobalshortcutsrc.bak-peeklock" "$cfg/kscreenlockerrc.bak-peeklock"   # from older versions
         rm -f "$cfg/autostart/swayidle-peeklock.desktop" "$HOME/.local/share/applications/net.local.peeklock.desktop"
@@ -310,7 +312,7 @@ EOS
     if [ "$IDLE_MIN" != 0 ]; then systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'; fi
     # Free Meta+L first: KDE won't give a key that's taken to another action.
     if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[]" && kga doRegister "$kgid" &&
-       kga setForeignShortcut "$kgid" "[268435532, 301989969]"; then
+       kga setShortcut "$kgid" "[268435532, 301989969]" 6; then   # 6: present (live) + no autoload
         hotkeys_live=yes
     else
         hotkeys_live=

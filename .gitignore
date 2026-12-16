@@ -2,3 +2,5 @@
 *-client-protocol.h
 *-protocol.c
 /dist
+skills-lock.json
+.claude/skills

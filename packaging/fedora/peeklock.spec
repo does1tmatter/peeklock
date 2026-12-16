@@ -3,7 +3,7 @@ Name:           peeklock
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        xtrlock-style input locker for Wayland
-License:        LicenseRef-TODO
+License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
 URL:            https://github.com/does1tmatter/peeklock
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
@@ -41,6 +41,7 @@ udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
 [ $1 -eq 1 ] && %{_prefix}/lib/%{name}/peeklock-setup --sessions >/dev/null 2>&1 || :
 
 %files
+%license LICENSE protocol/blur.xml protocol/ext-background-effect-v1.xml
 %doc README.md
 %{_bindir}/peeklock
 %{_prefix}/lib/%{name}/

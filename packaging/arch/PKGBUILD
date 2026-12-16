@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='xtrlock-style input locker for Wayland'
 arch=('x86_64')
 url='https://github.com/does1tmatter/peeklock'
-license=('LicenseRef-TODO')
+license=('GPL-3.0-or-later' 'LGPL-2.1-or-later' 'MIT')
 depends=('gtk3' 'gtk-layer-shell' 'pam' 'libxkbcommon' 'wayland' 'swayidle')
 backup=('etc/pam.d/peeklock')
 options=('!debug')
@@ -21,6 +21,8 @@ build() {
 package() {
   cd "$pkgname-$pkgver"
   make PREFIX=/usr DESTDIR="$pkgdir" install
+  # The protocol files carry the LGPL and MIT notices of the code generated from them.
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE protocol/*.xml
   install -Dm644 packaging/peeklock.pam "$pkgdir/etc/pam.d/peeklock"
   # pacman's udev hook reloads the rules and re-triggers the devices.
   install -Dm644 packaging/70-peeklock.rules "$pkgdir/usr/lib/udev/rules.d/70-peeklock.rules"

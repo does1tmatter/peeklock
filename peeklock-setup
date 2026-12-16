@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Make peeklock the lock screen for the current user, on KDE Plasma or GNOME:
 #   a hotkey starts peeklock, and so does going idle; the desktop's own lock screen
 #   no longer starts on its own (idle, resume from sleep).

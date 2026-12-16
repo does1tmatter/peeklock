@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * peeklock - an xtrlock-style input locker for Wayland (and anything else on Linux).
  *

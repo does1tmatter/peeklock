@@ -90,3 +90,7 @@ Either way the desktop's own lock no longer starts on idle or after sleep; peekl
 - On sway, Hyprland, river, KDE and other layer-shell compositors, the dialog floats above everything. On GNOME it's an XWayland window, centred and kept above the others.
 - Keyboards and mice plugged in while locked are grabbed within a second.
 - This is not a secure session lock. Anyone who can kill the process, through SSH or a TTY your compositor doesn't block, gets input back. Use it to keep people and pets off a screen you want to keep watching.
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). The blur protocol files in `protocol/` keep their own licenses (LGPL-2.1-or-later and MIT, noted in each file).

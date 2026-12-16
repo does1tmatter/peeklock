@@ -535,12 +535,14 @@ static gboolean draw_lock(GtkWidget *w, cairo_t *cr, gpointer unused)
 
     /* shackle: pops up (first 35%), then swings half a turn around its long left leg */
     double bw = r * 0.80, bh = r * 0.62;               /* body size */
-    double bx = cx - bw / 2, by = cy - bh * 0.18;
+    double by = cy - bh * 0.18;
     double sr = bw * 0.30;                             /* shackle radius */
     double up = MIN(open_t / 0.35, 1), sw = MAX((open_t - 0.35) / 0.65, 0);
     up = 1 - (1 - up) * (1 - up);                      /* ease out */
     sw = sw < 0.5 ? 4 * sw * sw * sw : 1 - pow(-2 * sw + 2, 3) / 2;   /* ease in-out */
-    double lift = up * r * 0.24;
+    double lift = up * r * 0.16;
+    cx += sw * r * 0.19;                               /* open, the shackle hangs left: keep the whole lock centred */
+    double bx = cx - bw / 2;
     double turn = cos(sw * G_PI);                      /* x scale of the swing, seen from the front */
     if (fabs(turn) < 0.02)
         turn = turn < 0 ? -0.02 : 0.02;                /* a zero scale would break the cairo matrix */

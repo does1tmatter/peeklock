@@ -900,7 +900,7 @@ static GtkWidget *build_card(void)
         "#dots.placeholder { font-size: 10.5pt; letter-spacing: 0; color: rgba(255,255,255,0.45); }"
         "#caps { font-size: 12pt; font-weight: bold; color: rgba(255,255,255,0.88); }"
         "#status { font-size: 9.5pt; color: rgba(255,255,255,0.62); }"
-        "#status.error { color: #ff9b8f; }"
+        "#status.error { color: #ff9b8f; background: none; }"
         "#status.ok { color: #9fe6a0; }"
         "#debug { font-size: 8.5pt; color: #ffbf66; }",
         CARD_MARGIN, CARD_RADIUS, a_top, a_bottom);

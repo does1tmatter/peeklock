@@ -872,7 +872,8 @@ static int panel_opacity = -1;   /* -p, percent; default depends on whether blur
 static GtkWidget *build_card(void)
 {
     /* Without blur behind it, the glass needs to be lighter to look see-through. */
-    double op = (panel_opacity >= 0 ? panel_opacity : ((bg_mgr || blur_mgr) ? 62 : 55)) / 100.0;
+    /* Without blur (GNOME, older KDE) whatever is behind shows through the text: be more opaque. */
+    double op = (panel_opacity >= 0 ? panel_opacity : ((bg_mgr || blur_mgr) ? 62 : 85)) / 100.0;
     char a_top[G_ASCII_DTOSTR_BUF_SIZE], a_bottom[G_ASCII_DTOSTR_BUF_SIZE];
     /* g_ascii_formatd: CSS needs '.' as decimal point whatever the locale (lt_LT uses ',') */
     g_ascii_formatd(a_top, sizeof a_top, "%.2f", op * 0.88);
@@ -1049,6 +1050,7 @@ static void usage(const char *argv0)
 {
     fprintf(stderr,
         "usage: %s [options]\n"
+        "       %s --version\n"
         "       %s --setup | --config | --status | --undo | --uninstall\n"
         "               make peeklock the lock screen / change its settings / check the setup /\n"
         "               undo it / remove peeklock\n"
@@ -1058,13 +1060,13 @@ static void usage(const char *argv0)
         "  -t SECONDS   auto-unlock after SECONDS (safety net while testing)\n"
         "  -s SERVICE   PAM service name (default: peeklock -> /etc/pam.d/peeklock)\n"
         "  -a POS       dialog position: center, top or bottom (layer-shell only)\n"
-        "  -p PERCENT   panel opacity, 0-100 (default 55, or 62 when blur is available)\n"
+        "  -p PERCENT   panel opacity, 0-100 (default 62 with blur, 85 without)\n"
         "  -L LENGTH    check the password automatically once LENGTH characters are typed\n"
         "  -i           don't block sleep and screen locking while locked\n"
         "  -n           don't force Num Lock on; use the keyboard's current Num Lock state\n"
         "  -d           debug: show typed characters instead of dots, show PAM errors,\n"
         "               and also accept the test codes 0000 and 1234\n",
-        argv0, argv0);
+        argv0, argv0, argv0);
 }
 
 int main(int argc, char **argv)
@@ -1073,6 +1075,10 @@ int main(int argc, char **argv)
     int opt;
     /* --setup, --status, ...: desktop settings, kept in a shell script (it's all gsettings,
        kwriteconfig6 and file writes), which checks the option itself. */
+    if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
+        puts("peeklock " VERSION);
+        return 0;
+    }
     if (argc >= 2 && strncmp(argv[1], "--", 2) == 0 && argv[1][2]) {
         execv(SETUP, argv);
         perror("peeklock: " SETUP);

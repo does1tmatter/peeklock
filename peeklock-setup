@@ -13,9 +13,9 @@
 #   peeklock --sessions    what the packages run after install, as root: --login for
 #                          everyone logged in to a desktop right now
 #
-# KDE: Meta+L and Meta+Shift+Q; swayidle locks after IDLE_MIN idle minutes.
-# GNOME: Super+L; locks 10 s before the screen would blank (Settings > Power > Screen Blank,
-#        which IDLE_MIN sets when it's in the config file).
+# KDE: HOTKEYS (default Meta+L); swayidle locks after IDLE_MIN idle minutes and before sleep.
+# GNOME: one hotkey (default Super+L); locks 10 s before the screen would blank (Settings >
+#        Power > Screen Blank, which IDLE_MIN sets when it's in the config file) and before sleep.
 set -e
 case ${1:-} in
     --setup|--config|--status|--undo|--uninstall|--login|--sessions) ;;
@@ -123,7 +123,7 @@ gnome_combo() {   # GNOME's spelling: <Super><Shift>q
 }
 
 # Settings: defaults, overridden by the config file.
-LAYOUT= HOTKEYS=Meta+L OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN=
+LAYOUT= HOTKEYS=Meta+L OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN= SLEEP_LOCK=yes
 if [ -r "$conf" ]; then . "$conf"; fi
 idle_from_conf=${IDLE_MIN:+yes}
 if [ -z "$LAYOUT" ]; then   # the desktop's first layout: peeklock can't read the compositor's
@@ -153,7 +153,7 @@ if [ "$AUTOLEN" != 0 ]; then args="$args -L $AUTOLEN"; fi
 if [ "$1" = --config ]; then
     if [ ! -t 0 ]; then echo "peeklock --config asks questions: run it in a terminal" >&2; exit 1; fi
     n=0
-    if [ $desktop = gnome ]; then total=5; else total=6; fi
+    if [ $desktop = gnome ]; then total=6; else total=7; fi
     ask() {   # ask VARIABLE TITLE HELP CHECK: until CHECK accepts the answer (it may print a
               # cleaned-up value to store); Enter keeps the value
         eval "cur=\$$1"
@@ -196,6 +196,9 @@ if [ "$1" = --config ]; then
     opacity_ok() { [ "$1" = auto ] || in_range "$1" 0 100 || { echo "a number from 0 to 100, or auto"; return 1; }; }
     position_ok() { case $1 in center|top|bottom) ;; *) echo "center, top or bottom"; return 1 ;; esac; }
     autolen_ok() { in_range "$1" 0 256 || { echo "a number; 0 turns it off"; return 1; }; }
+    yes_no_ok() {
+        case $(echo "$1" | tr A-Z a-z) in y|yes) echo yes ;; n|no) echo no ;; *) echo "yes or no"; return 1 ;; esac
+    }
     idle_ok() { in_range "$1" 0 1440 || { echo "minutes, up to 1440; 0 = never"; return 1; }; }
 
     printf '%speeklock settings%s\n' "$B" "$N"
@@ -206,7 +209,7 @@ if [ "$1" = --config ]; then
     else
         ask HOTKEYS "Hotkeys" "e.g. Meta+L, or several: Meta+L, Meta+Shift+Q (Meta = Windows key)" hotkeys_ok
     fi
-    ask OPACITY "Panel opacity" "0-100, or auto (55; 62 where the desktop blurs behind it)" opacity_ok
+    ask OPACITY "Panel opacity" "0-100, or auto (62 where the desktop blurs behind it, else 85)" opacity_ok
     if [ $desktop != gnome ]; then
         ask POSITION "Dialog position" "center, top or bottom" position_ok
     fi
@@ -215,6 +218,7 @@ if [ "$1" = --config ]; then
     if [ $desktop = gnome ]; then idle_help="Minutes without input; also GNOME's screen-blank delay. 0 = never"
     else idle_help="Minutes without input before it locks. 0 = never"; fi
     ask IDLE_MIN "Idle lock" "$idle_help" idle_ok
+    ask SLEEP_LOCK "Lock before sleep" "Lock when the computer suspends, so it wakes up locked. yes or no" yes_no_ok
     mkdir -p "$cfg"
     cat > "$conf" <<EOS
 # peeklock settings: change them with peeklock --config, or edit and run peeklock --setup.
@@ -224,6 +228,7 @@ OPACITY=$OPACITY
 POSITION=$POSITION
 AUTOLEN=$AUTOLEN
 IDLE_MIN=$IDLE_MIN
+SLEEP_LOCK=$SLEEP_LOCK
 EOS
     echo
     done_msg "Saved to ~/${conf#"$HOME"/}"
@@ -274,12 +279,18 @@ if [ "$1" = --status ]; then
             is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
         if [ "$IDLE_MIN" = 0 ]; then row "$D$DASH$N" "idle lock" "${D}off$N"
         else check "idle lock" "after $IDLE_MIN min (swayidle)" "not running: $setup" \
-            pgrep -f "swayidle.*peeklock-once"; fi
+            pgrep -f "swayidle timeout"; fi
+        if [ "$SLEEP_LOCK" = no ]; then row "$D$DASH$N" "lock before sleep" "${D}off$N"
+        else check "lock before sleep" "on (swayidle)" "not running: $setup" \
+            pgrep -f "swayidle.*before-sleep"; fi
         check "hotkey" "$shown_keys" "not active: $setup" kde_hotkey
     elif [ $desktop = gnome ]; then
         check "own auto-lock" "off" "still on: $setup" \
             is gsettings get org.gnome.desktop.screensaver lock-enabled
         check "idle lock" "after $IDLE_MIN min" "not running: $setup" pgrep -f "$bin/peeklock-idle"
+        if [ "$SLEEP_LOCK" = no ]; then row "$D$DASH$N" "lock before sleep" "${D}off$N"
+        else check "lock before sleep" on "not running: $setup" \
+            sh -c "grep -q PrepareForSleep '$bin/peeklock-idle' && pgrep -f '$bin/peeklock-idle'"; fi
         check "hotkey" "$shown_keys" "not set: $setup" gnome_hotkey
     else
         row "$D$DASH$N" "hotkey, idle lock" "${D}not KDE or GNOME: bind a key to ~/.local/bin/peeklock-once$N"
@@ -294,6 +305,7 @@ if [ "$1" = --status ]; then
     if [ "$AUTOLEN" = 0 ]; then setting auto-check off
     else setting auto-check "after $AUTOLEN characters"; fi
     if [ "$IDLE_MIN" = 0 ]; then setting "idle lock" never; else setting "idle lock" "$IDLE_MIN min"; fi
+    setting "lock before sleep" "$SLEEP_LOCK"
     printf '    %s%-18s peeklock %s%s\n' "$D" runs "$args" "$N"
     exit $rc
 fi
@@ -362,10 +374,16 @@ pgrep -x peeklock >/dev/null || exec peeklock $args
 EOS
 chmod +x "$bin/peeklock-once"
 
+write_if_changed() {   # write_if_changed FILE < CONTENT: leaves FILE alone when nothing changed
+    cat > "$1.new"
+    if cmp -s "$1.new" "$1"; then rm -f "$1.new"; else mv "$1.new" "$1"; fi
+}
+
 if [ $desktop = kde ]; then
     command -v swayidle >/dev/null || { echo "install swayidle first" >&2; exit 1; }
     mkdir -p "$HOME/.local/share/applications"
-    cat > "$HOME/.local/share/applications/net.local.peeklock.desktop" <<EOS
+    # Rewriting it makes KDE reload the shortcut's component: only when it changes.
+    write_if_changed "$HOME/.local/share/applications/net.local.peeklock.desktop" <<EOS
 [Desktop Entry]
 Type=Application
 Name=Lock screen
@@ -375,14 +393,19 @@ StartupNotify=false
 X-KDE-GlobalAccel-CommandShortcut=true
 EOS
     systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
-    if [ "$IDLE_MIN" = 0 ]; then
+    sw=
+    if [ "$IDLE_MIN" != 0 ]; then sw="timeout $((IDLE_MIN * 60)) $bin/peeklock-once"; fi
+    # ponytail: swayidle starts peeklock and lets the sleep go on (no -w, which would hold every
+    # suspend up to logind's 5 s limit); peeklock grabs input well before the system freezes.
+    if [ "$SLEEP_LOCK" = yes ]; then sw="${sw:+$sw }before-sleep $bin/peeklock-once"; fi
+    if [ -z "$sw" ]; then
         rm -f "$cfg/autostart/swayidle-peeklock.desktop"
     else
         cat > "$cfg/autostart/swayidle-peeklock.desktop" <<EOS
 [Desktop Entry]
 Type=Application
 Name=swayidle (peeklock)
-Exec=swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once
+Exec=swayidle $sw
 X-KDE-autostart-phase=2
 EOS
     fi
@@ -401,7 +424,7 @@ EOS
         --key _launch "$(echo "$HOTKEYS" | tr , '\t')"
     # Start swayidle now rather than at next login.
     systemctl --user daemon-reload
-    if [ "$IDLE_MIN" != 0 ]; then systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'; fi
+    if [ -n "$sw" ]; then systemctl --user restart 'app-swayidle\x2dpeeklock@autostart.service'; fi
     # Free Meta+L first: KDE won't give a key that's taken to another action.
     if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[$ksm_codes]" && kga doRegister "$kgid" &&
        got=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
@@ -433,8 +456,16 @@ elif [ $desktop = gnome ]; then
 
     # GNOME has no swayidle-style hook that runs before the screen blanks, so poll Mutter's
     # idle time. Once per idle period: input has to come back before it locks again.
+    if [ "$SLEEP_LOCK" = yes ]; then
+        # Lock before sleep: logind announces a suspend with PrepareForSleep(true).
+        sleep_watch="gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 |
+    while read -r line; do case \$line in *PrepareForSleep*true*) $bin/peeklock-once & ;; esac; done &"
+    else
+        sleep_watch=
+    fi
     cat > "$bin/peeklock-idle" <<EOS
 #!/bin/sh
+$sleep_watch
 armed=1
 while sleep 5; do
     delay=\$(gsettings get org.gnome.desktop.session idle-delay | grep -o '[0-9]*\$')
@@ -461,13 +492,18 @@ EOS
 
 else
     echo "Not KDE or GNOME: bind a key to $bin/peeklock-once, and for an idle lock run"
-    echo "  swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once"
+    echo "  swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once before-sleep $bin/peeklock-once"
     exit 0
 fi
 
 touch "$done"
-if [ "$IDLE_MIN" = 0 ]; then idle="no idle lock"; else idle="locks after $IDLE_MIN idle minutes"; fi
-done_msg "peeklock is your lock screen: $shown_keys, and it $idle"
+case $IDLE_MIN,$SLEEP_LOCK in
+    0,yes) when="locks before sleep" ;;
+    0,*) when="doesn't lock on its own" ;;
+    *,yes) when="locks after $IDLE_MIN idle minutes and before sleep" ;;
+    *) when="locks after $IDLE_MIN idle minutes" ;;
+esac
+done_msg "peeklock is your lock screen: $shown_keys, and it $when"
 if [ -z "$hotkeys_live" ]; then echo "  $shown_keys work after you log out and back in"; fi
 if [ -n "${taken:-}" ]; then
     printf '%s%s %s is already used by another shortcut: pick another with peeklock --config%s\n' \

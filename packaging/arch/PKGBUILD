@@ -15,7 +15,7 @@ sha256sums=('SKIP')
 
 build() {
   cd "$pkgname-$pkgver"
-  make PREFIX=/usr
+  make PREFIX=/usr VERSION=$pkgver
 }
 
 package() {

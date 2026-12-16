@@ -25,7 +25,7 @@ updating. Type your login password (checked via PAM) to unlock.
 %autosetup
 
 %build
-%make_build PREFIX=%{_prefix}
+%make_build PREFIX=%{_prefix} VERSION=%{version}
 
 %install
 %make_install PREFIX=%{_prefix}

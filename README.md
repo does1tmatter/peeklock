@@ -20,13 +20,13 @@ Install the dependencies:
 - Arch: `sudo pacman -S base-devel gtk3 gtk-layer-shell pam libxkbcommon wayland`
 - Fedora: `sudo dnf install gcc make gtk3-devel gtk-layer-shell-devel pam-devel libxkbcommon-devel wayland-devel`
 
-`protocol/` holds two blur protocols: `ext-background-effect-v1.xml` (the standard one, from wayland-protocols, MIT; used by current KDE) and `blur.xml` (the older KDE-only one, from plasma-wayland-protocols, LGPL-2.1-or-later). The Makefile turns them into C code with `wayland-scanner`. Where the compositor supports either, the dialog gets a frosted-glass background; elsewhere it is just see-through.
+`protocol/` holds two blur protocols: `ext-background-effect-v1.xml` (the standard one, from wayland-protocols, MIT; used by current KDE) and `blur.xml` (the older KDE-only one, from plasma-wayland-protocols, LGPL-2.1-or-later). The Makefile turns them into C code with `wayland-scanner`. Where the compositor supports either, the dialog gets a frosted-glass background; elsewhere a plain, more opaque one.
 
 Then:
 
 ```sh
 make
-sudo make install        # installs to /usr/local/bin/peeklock
+sudo make install        # /usr/local/bin/peeklock and /usr/local/lib/peeklock/peeklock-setup
 ```
 
 ## One-time setup
@@ -73,16 +73,17 @@ peeklock --setup                     # make it the lock screen
 peeklock --config                    # change its settings (asks, then sets up again)
 peeklock --status                    # what is and isn't set up yet
 peeklock --undo                      # back to the desktop's own lock screen
+peeklock --uninstall                 # --undo, then remove peeklock
 ```
 
-`peeklock --config` asks for the keyboard layout you type your password in, the hotkeys, the panel opacity, the dialog position (KDE), automatic checking after N characters, and the idle time, and saves them in `~/.config/peeklock.conf` (you can also edit that and run `peeklock --setup`). Without it: your desktop's first keyboard layout, Meta+L (Super+L), automatic opacity, centred, Enter to check, 5 minutes idle on KDE and GNOME's screen-blank delay on GNOME.
+`peeklock --config` asks for the keyboard layout you type your password in, the hotkeys, the panel opacity, the dialog position (KDE), automatic checking after N characters, the idle time and locking before sleep, and saves them in `~/.config/peeklock.conf` (you can also edit that and run `peeklock --setup`). Without it: your desktop's first keyboard layout, Meta+L (Super+L), automatic opacity, centred, Enter to check, 5 minutes idle on KDE and GNOME's screen-blank delay on GNOME, lock before sleep.
 
 - **KDE:** the hotkeys (Meta+L unless you pick others; several are fine) and going idle (through swayidle) start peeklock. KDE's own lock keeps Meta+L if you give peeklock other keys.
 - **GNOME:** the hotkey (Super+L unless you pick another; one only) starts peeklock, and so does going idle: 10 s before GNOME would blank the screen (Settings → Power → Screen Blank). Works at once. While locked, the screen stays on.
 
-Either way the desktop's own lock no longer starts on idle or after sleep, so nothing locks after resume. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
+Either way the desktop's own lock no longer starts on idle or after sleep; peeklock locks before sleep instead (unless you turn that off), so the computer wakes up locked. `loginctl lock-session` and the Leave/power menu's "Lock" still bring up the desktop's own lock.
 
-To remove peeklock, run `peeklock --uninstall`: it undoes the setup for you, then removes the package (or what `make install` put in place) through `sudo`. Other users it set up keep their desktop's automatic lock off; their hotkey and idle lock fall back to the desktop's own lock screen. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
+`peeklock --uninstall` undoes the setup for you, then removes the package (or what `make install` put in place) through `sudo`. Other users it set up keep their desktop's automatic lock off; their hotkey and idle lock fall back to the desktop's own lock screen. To keep a user from being set up at all, create `~/.config/peeklock-setup.done` before their next login.
 
 ## Notes
 

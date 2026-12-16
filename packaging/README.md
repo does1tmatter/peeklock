@@ -13,7 +13,8 @@ How peeklock is packaged for Arch, Fedora and Ubuntu, how CI builds and tests th
 | `debian/peeklock.pam` | The same for Debian/Ubuntu (`@include common-auth`), installed by `dh_installpam` |
 | `70-peeklock.rules` | udev rule: the user at the seat may open keyboards, mice, touchpads, touchscreens and tablets |
 | `peeklock-setup.desktop` | `/etc/xdg/autostart` entry that runs `peeklock --login` at each login; it sets up once per user |
-| `debian/postinst` | Reloads udev and re-triggers input devices after install (Fedora: `%post`; Arch: pacman's own udev hook) |
+| `debian/postinst` | Reloads udev and re-triggers input devices after install (Fedora: `%post`; Arch: pacman's own udev hook), and on a fresh install sets up logged-in users |
+| `arch/peeklock.install` | Arch's install hook: sets up logged-in users on a fresh install |
 | `../.github/workflows/packages.yml` | CI: builds all three, runs the GNOME test, publishes releases |
 | `../tests/gnome.sh`, `../tests/type.py` | GNOME lock/unlock smoke test (CI only, see below) |
 
@@ -26,7 +27,7 @@ All three packages build with the top-level `Makefile` and install the same file
 
 `swayidle` is a dependency everywhere: `peeklock --setup` uses it for the idle lock on KDE.
 
-A package can't change users' desktop settings itself: install scripts run as root, outside any session, and distro policy forbids touching home directories. So the autostart entry does it, as each user, at their next login.
+A package can't change users' desktop settings itself: install scripts run as root, outside any session, and distro policy forbids touching home directories. So setup runs as each user, inside their session: right after a fresh install, the install script has each logged-in user's systemd instance run `peeklock --sessions` → `--login` (`systemd-run --user --machine=USER@`); everyone else gets it from the autostart entry at their next login. Upgrades don't rerun it.
 
 ## CI
 

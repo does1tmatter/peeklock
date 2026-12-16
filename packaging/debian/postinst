@@ -4,5 +4,7 @@ set -e
 if [ "$1" = configure ]; then
     udevadm control --reload >/dev/null 2>&1 || true
     udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || true
+    # Fresh install: make peeklock the lock screen now for everyone logged in to a desktop.
+    if [ -z "$2" ]; then /usr/lib/peeklock/peeklock-setup --sessions >/dev/null 2>&1 || true; fi
 fi
 #DEBHELPER#

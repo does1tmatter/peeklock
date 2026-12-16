@@ -4,7 +4,7 @@ An xtrlock-style locker for Wayland. It blocks every keyboard and mouse at the k
 
 ## Packages
 
-Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup` at your next login, which makes peeklock the lock screen on KDE and GNOME. After installing, log out and back in, or run `peeklock --setup` to start right away. How they are built and released: [packaging/README.md](packaging/README.md).
+Arch (`.pkg.tar.zst`), Fedora (`.rpm`) and Ubuntu 24.04+ (`.deb`) packages are attached to each [release](https://github.com/does1tmatter/peeklock/releases). They do the whole one-time setup below for you: input access through a udev rule, the PAM file, and `peeklock --setup`, which makes peeklock the lock screen on KDE and GNOME with sensible defaults (`peeklock --config` changes them). Setup runs right after installing for everyone logged in to a desktop, and at the next login for everyone else. How they are built and released: [packaging/README.md](packaging/README.md).
 
 ```sh
 sudo pacman -U peeklock-*.pkg.tar.zst
@@ -66,7 +66,7 @@ peeklock -a top           # dialog at the top of the screen instead of the centr
 
 ## Use as the lock screen (KDE Plasma, GNOME)
 
-The packages run `peeklock --setup` once for each user at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
+The packages run `peeklock --setup` once for each user: right after installing if they're logged in, otherwise at their next login. After building it yourself, run it yourself (KDE needs `swayidle`):
 
 ```sh
 peeklock --setup                     # make it the lock screen

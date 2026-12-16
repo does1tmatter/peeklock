@@ -37,6 +37,8 @@ install -Dm644 packaging/peeklock-setup.desktop %{buildroot}%{_sysconfdir}/xdg/a
 # Give the seat user access to the input devices now, not at the next boot.
 udevadm control --reload >/dev/null 2>&1 || :
 udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
+# Fresh install: make peeklock the lock screen now for everyone logged in to a desktop.
+[ $1 -eq 1 ] && %{_prefix}/lib/%{name}/peeklock-setup --sessions >/dev/null 2>&1 || :
 
 %files
 %doc README.md

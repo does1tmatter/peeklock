@@ -10,16 +10,30 @@
 #   peeklock --undo        put the desktop's own lock screen back
 #   peeklock --uninstall   --undo, then remove peeklock (package or make install)
 #   peeklock --login       what the packages' autostart entry runs: set up once per user
+#   peeklock --sessions    what the packages run after install, as root: --login for
+#                          everyone logged in to a desktop right now
 #
 # KDE: Meta+L and Meta+Shift+Q; swayidle locks after IDLE_MIN idle minutes.
 # GNOME: Super+L; locks 10 s before the screen would blank (Settings > Power > Screen Blank,
 #        which IDLE_MIN sets when it's in the config file).
 set -e
 case ${1:-} in
-    --setup|--config|--status|--undo|--uninstall|--login) ;;
+    --setup|--config|--status|--undo|--uninstall|--login|--sessions) ;;
     *) echo "usage: peeklock --setup | --config | --status | --undo | --uninstall   (peeklock -h: lock options)" >&2
        exit 2 ;;
 esac
+if [ "$1" = --sessions ]; then
+    if [ "$(id -u)" != 0 ]; then echo "peeklock --sessions: run as root" >&2; exit 1; fi
+    # Each user's systemd instance runs it inside their session (desktop, D-Bus, display).
+    for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+        case $(loginctl show-session "$s" -p Type --value) in wayland|x11) ;; *) continue ;; esac
+        loginctl show-session "$s" -p Name --value
+    done | sort -u | while read -r user; do
+        systemd-run --user --machine="$user@" --wait --collect --quiet "$0" --login || true
+    done
+    exit 0
+fi
+
 bin=$HOME/.local/bin
 cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 done=$cfg/peeklock-setup.done

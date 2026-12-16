@@ -1,0 +1,4 @@
+post_install() {
+  # Make peeklock the lock screen now for everyone logged in to a desktop (others: at login).
+  /usr/lib/peeklock/peeklock-setup --sessions
+}

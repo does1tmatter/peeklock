@@ -9,6 +9,7 @@ license=('LicenseRef-TODO')
 depends=('gtk3' 'gtk-layer-shell' 'pam' 'libxkbcommon' 'wayland' 'swayidle')
 backup=('etc/pam.d/peeklock')
 options=('!debug')
+install=peeklock.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 

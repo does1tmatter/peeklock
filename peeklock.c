@@ -472,8 +472,9 @@ static void scan_devices(void)
 #define SHAKE_ROOM 16    /* side margin of the password field, room for the shake */
 
 static GtkWidget *card, *pill, *lock_icon;
-static gboolean icon_open;          /* draw the padlock opened */
-static gint64 shake_start, fade_start;
+static double open_t;              /* padlock opening: 0 closed .. 1 open */
+static gint64 shake_start, fade_start, open_start;
+#define OPEN_US 420000             /* padlock opening animation, in microseconds */
 static gboolean fading_out;
 
 static void set_status_class(const char *s, const char *cls)
@@ -532,19 +533,28 @@ static gboolean draw_lock(GtkWidget *w, cairo_t *cr, gpointer unused)
     cairo_set_line_width(cr, 1);
     cairo_stroke(cr);
 
-    /* shackle */
+    /* shackle: pops up (first 35%), then swings half a turn around its long left leg */
     double bw = r * 0.80, bh = r * 0.62;               /* body size */
     double bx = cx - bw / 2, by = cy - bh * 0.18;
     double sr = bw * 0.30;                             /* shackle radius */
-    double sx = icon_open ? cx + bw * 0.28 : cx;
-    double lift = icon_open ? r * 0.16 : 0;
+    double up = MIN(open_t / 0.35, 1), sw = MAX((open_t - 0.35) / 0.65, 0);
+    up = 1 - (1 - up) * (1 - up);                      /* ease out */
+    sw = sw < 0.5 ? 4 * sw * sw * sw : 1 - pow(-2 * sw + 2, 3) / 2;   /* ease in-out */
+    double lift = up * r * 0.24;
+    double turn = cos(sw * G_PI);                      /* x scale of the swing, seen from the front */
+    if (fabs(turn) < 0.02)
+        turn = turn < 0 ? -0.02 : 0.02;                /* a zero scale would break the cairo matrix */
     cairo_set_source_rgba(cr, 1, 1, 1, 0.95);
     cairo_set_line_width(cr, r * 0.11);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_move_to(cr, sx - sr, by + 1);
-    cairo_line_to(cr, sx - sr, by - sr * 0.55 - lift);
-    cairo_arc(cr, sx, by - sr * 0.55 - lift, sr, G_PI, 2 * G_PI);
-    cairo_line_to(cr, sx + sr, icon_open ? by - sr * 0.4 - lift : by + 1);
+    cairo_save(cr);
+    cairo_translate(cr, cx - sr, 0);
+    cairo_scale(cr, turn, 1);
+    cairo_move_to(cr, 0, by + 1);                      /* long leg, stays in the body */
+    cairo_line_to(cr, 0, by - sr * 0.55 - lift);
+    cairo_arc(cr, sr, by - sr * 0.55 - lift, sr, G_PI, 2 * G_PI);
+    cairo_line_to(cr, 2 * sr, by + 1 - lift);          /* short leg, comes out of the body */
+    cairo_restore(cr);                                 /* stroke unscaled, so the line keeps its width */
     cairo_stroke(cr);
 
     /* body */
@@ -593,6 +603,8 @@ static gboolean fade_tick(GtkWidget *w, GdkFrameClock *clock, gpointer unused)
 {
     (void)unused;
     double t = (gdk_frame_clock_get_frame_time(clock) - fade_start) / 180000.0;
+    if (t < 0)
+        t = 0;                 /* fade-out waits for the padlock to open */
     if (t > 1)
         t = 1;
     gtk_widget_set_opacity(w, fading_out ? 1 - t : t);
@@ -614,7 +626,29 @@ static void start_fade(gboolean out)
         return;
     }
     fade_start = gdk_frame_clock_get_frame_time(clock);
+    if (out && open_start)
+        fade_start = MAX(fade_start, open_start + OPEN_US);
     gtk_widget_add_tick_callback(card, fade_tick, NULL, NULL);
+}
+
+static gboolean open_tick(GtkWidget *w, GdkFrameClock *clock, gpointer unused)
+{
+    (void)unused;
+    open_t = MIN((gdk_frame_clock_get_frame_time(clock) - open_start) / (double)OPEN_US, 1);
+    gtk_widget_queue_draw(w);
+    return open_t < 1 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+
+static void start_open(void)
+{
+    GdkFrameClock *clock = gtk_widget_get_frame_clock(lock_icon);
+    if (!clock) {
+        open_t = 1;
+        gtk_widget_queue_draw(lock_icon);
+        return;
+    }
+    open_start = gdk_frame_clock_get_frame_time(clock);
+    gtk_widget_add_tick_callback(lock_icon, open_tick, NULL, NULL);
 }
 
 static gboolean finish_unlock(gpointer unused)
@@ -640,8 +674,7 @@ static void start_unlock(void)
     if (unlocking)
         return;
     unlocking = TRUE;
-    icon_open = TRUE;
-    gtk_widget_queue_draw(lock_icon);
+    start_open();
     set_status_class("Unlocked", "ok");
     g_timeout_add(20, finish_unlock, NULL);
 }
@@ -1029,7 +1062,9 @@ static int render_preview(const char *path)
         gtk_widget_show(caps_label);
     }
     if (g_getenv("PEEKLOCK_PREVIEW_OPEN")) {
-        icon_open = TRUE;
+        open_t = g_ascii_strtod(g_getenv("PEEKLOCK_PREVIEW_OPEN"), NULL);
+        if (open_t <= 0 || open_t > 1)
+            open_t = 1;        /* any other value: fully open */
         set_status_class("Unlocked", "ok");
     }
     if (g_getenv("PEEKLOCK_PREVIEW_ERROR"))

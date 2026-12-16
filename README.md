@@ -3,7 +3,7 @@
 **An xtrlock-style screen locker for Wayland.** Your screen keeps updating, but nothing can be clicked or typed until you enter your password.
 
 <p align="center">
-  <img src="docs/dialog.png" alt="The peeklock dialog: a lock icon, 'Locked', the user name and a password field showing dots" width="560">
+  <img src="docs/unlock.png" alt="The peeklock dialog unlocking: the padlock's shackle pops up and swings open" width="560">
 </p>
 
 - **Watch, don't touch.** Every keyboard and mouse is blocked at the kernel level, so videos, builds and dashboards stay visible while locked.
@@ -133,7 +133,7 @@ Only needed when you build it yourself; the packages do all of it.
 - On sway, Hyprland, river, KDE and other layer-shell compositors, the dialog floats above everything. On GNOME it's an XWayland window, centred and kept above the others.
 - Keyboards and mice plugged in while locked are grabbed within a second.
 - If the program crashes, the kernel gives input back automatically.
-- The screenshots above come from `PEEKLOCK_PREVIEW=out.png peeklock`, which renders the dialog to an image without locking.
+- The screenshots above come from `PEEKLOCK_PREVIEW=out.png peeklock`, which renders the dialog to an image without locking (`PEEKLOCK_PREVIEW_OPEN=0.5` shows the padlock halfway open).
 
 ## License
 

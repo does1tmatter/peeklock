@@ -3,7 +3,7 @@
 **An xtrlock-style screen locker for Wayland.** Your screen keeps updating, but nothing can be clicked or typed until you enter your password.
 
 <p align="center">
-  <img src="docs/unlock.png" alt="The peeklock dialog: a password is typed as dots, then the padlock's shackle pops up and swings open" width="560">
+  <img src="docs/unlock.png" alt="The peeklock dialog: a password is typed as dots, then the padlock's shackle pops up and swings open" width="100%">
 </p>
 
 - **Watch, don't touch.** Every keyboard and mouse is blocked at the kernel level, so videos, builds and dashboards stay visible while locked.
@@ -137,4 +137,4 @@ Only needed when you build it yourself; the packages do all of it.
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). The blur protocol files in `protocol/` keep their own licenses (LGPL-2.1-or-later and MIT, noted in each file).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The blur protocol files in `protocol/` keep their own licenses (LGPL-2.1-or-later and MIT, noted in each file). The background of the animation above is GNOME's Adwaita wallpaper by Jakub Steiner, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

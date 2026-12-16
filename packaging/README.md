@@ -60,7 +60,7 @@ git tag v0.1.0
 git push origin master v0.1.0
 ```
 
-The `release` job creates the GitHub Release, with notes generated from the commits since the last tag. It doesn't wait for the GNOME test.
+The `release` job creates the GitHub Release, with notes generated from the commits since the last tag, once the three packages are built and the GNOME test has passed.
 
 **Licenses:** peeklock is GPL-3.0-or-later (`LICENSE`). The binary also contains code generated from `protocol/blur.xml` (LGPL-2.1-or-later) and `protocol/ext-background-effect-v1.xml` (MIT), so the packages declare `GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT` and ship those files' notices: Arch in `/usr/share/licenses/peeklock/`, Fedora with `%license`, Debian in `debian/copyright`.
 

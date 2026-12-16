@@ -46,9 +46,12 @@ fi
 if [ "${1:-}" = --undo ]; then
     # By what was set up, not by $XDG_CURRENT_DESKTOP: --uninstall may run from a TTY.
     if [ -e "$cfg/autostart/swayidle-peeklock.desktop" ]; then
-        for f in kglobalshortcutsrc kscreenlockerrc; do
-            if [ -e "$cfg/$f.bak-peeklock" ]; then mv "$cfg/$f.bak-peeklock" "$cfg/$f"; fi
-        done
+        # Only the keys setup wrote: KDE rewrites these files, so a backup would undo other changes.
+        kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --delete
+        kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume --delete
+        kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "Screensaver	Meta+L,Screensaver	Meta+L,Lock Session"
+        kwriteconfig6 --file kglobalshortcutsrc --group services --group net.local.peeklock.desktop --key _launch --delete
+        rm -f "$cfg/kglobalshortcutsrc.bak-peeklock" "$cfg/kscreenlockerrc.bak-peeklock"   # from older versions
         rm -f "$cfg/autostart/swayidle-peeklock.desktop" "$HOME/.local/share/applications/net.local.peeklock.desktop"
         systemctl --user stop 'app-swayidle\x2dpeeklock@autostart.service' 2>/dev/null || true
     fi
@@ -102,8 +105,6 @@ Name=swayidle (peeklock)
 Exec=swayidle timeout $IDLE $bin/peeklock-once
 X-KDE-autostart-phase=2
 EOS
-    cp -n "$cfg/kglobalshortcutsrc" "$cfg/kglobalshortcutsrc.bak-peeklock" 2>/dev/null || true
-    cp -n "$cfg/kscreenlockerrc" "$cfg/kscreenlockerrc.bak-peeklock" 2>/dev/null || true
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
     kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
     kwriteconfig6 --file kglobalshortcutsrc --group ksmserver --key "Lock Session" "none,Screensaver	Meta+L,Lock Session"

@@ -53,6 +53,19 @@ case ${XDG_CURRENT_DESKTOP:-} in
     *) desktop=other ;;
 esac
 
+# Output style: colour only on a terminal, and not with NO_COLOR; symbols need UTF-8.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+    B=$(printf '\033[1m') D=$(printf '\033[2m') G=$(printf '\033[32m') R=$(printf '\033[31m') N=$(printf '\033[0m')
+else
+    B= D= G= R= N=
+fi
+case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+    *UTF-8*|*utf8*) OK='✓' BAD='✗' DASH='–' ARROW='›' ;;
+    *) OK='+' BAD='x' DASH='-' ARROW='>' ;;
+esac
+done_msg() { printf '%s%s%s %s\n' "$G" "$OK" "$N" "$1"; }
+case $desktop in kde) hotkey="Meta+L" ;; gnome) hotkey="Super+L" ;; *) hotkey= ;; esac
+
 # Settings: defaults, overridden by the config file.
 LAYOUT= OPACITY=auto POSITION=center AUTOLEN=0 IDLE_MIN=
 if [ -r "$conf" ]; then . "$conf"; fi
@@ -80,38 +93,46 @@ if [ "$AUTOLEN" != 0 ]; then args="$args -L $AUTOLEN"; fi
 
 if [ "$1" = --config ]; then
     if [ ! -t 0 ]; then echo "peeklock --config asks questions: run it in a terminal" >&2; exit 1; fi
-    ask() {   # ask VARIABLE QUESTION CHECK: until CHECK accepts the answer; Enter keeps the value
+    n=0
+    if [ $desktop = gnome ]; then total=4; else total=5; fi
+    ask() {   # ask VARIABLE TITLE HELP CHECK: until CHECK accepts the answer; Enter keeps the value
         eval "cur=\$$1"
+        n=$((n + 1))
+        printf '\n  %s%s/%s%s  %s%s%s\n' "$D" $n $total "$N" "$B" "$2" "$N"
+        printf '       %s%s%s\n' "$D" "$3" "$N"
         while :; do
-            printf '%s [%s]: ' "$2" "$cur"
-            read -r a || { echo; echo "Nothing saved."; exit 1; }
+            printf '       %s [%s] ' "$ARROW" "$cur"
+            read -r a || { printf '\n\nNothing saved.\n'; exit 1; }
             a=${a:-$cur}
-            if $3 "$a"; then eval "$1=\$a"; return; fi
+            if err=$($4 "$a"); then eval "$1=\$a"; return; fi
+            printf '       %s%s %s%s\n' "$R" "$BAD" "$err" "$N"
         done
     }
     in_range() { case $1 in ""|*[!0-9]*) false ;; *) [ "$1" -ge $2 ] && [ "$1" -le $3 ] ;; esac; }
     layout_ok() {
-        case $1 in ""|*[!a-z,]*) echo "  letters and commas only, e.g. us or us,lt"; return 1 ;; esac
+        case $1 in ""|*[!a-z,]*) echo "letters and commas only, e.g. us or us,lt"; return 1 ;; esac
         lst=/usr/share/X11/xkb/rules/evdev.lst
         for l in $(echo "$1" | tr , ' '); do
-            if [ -e $lst ] && ! grep -q "^  $l " $lst; then echo "  unknown layout: $l"; return 1; fi
+            if [ -e $lst ] && ! grep -q "^  $l " $lst; then echo "unknown layout: $l"; return 1; fi
         done
     }
-    opacity_ok() { [ "$1" = auto ] || in_range "$1" 0 100 || { echo "  0 to 100, or auto"; return 1; }; }
-    position_ok() { case $1 in center|top|bottom) ;; *) echo "  center, top or bottom"; return 1 ;; esac; }
-    autolen_ok() { in_range "$1" 0 256 || { echo "  a number; 0 = off"; return 1; }; }
-    idle_ok() { in_range "$1" 0 1440 || { echo "  minutes; 0 = never"; return 1; }; }
+    opacity_ok() { [ "$1" = auto ] || in_range "$1" 0 100 || { echo "a number from 0 to 100, or auto"; return 1; }; }
+    position_ok() { case $1 in center|top|bottom) ;; *) echo "center, top or bottom"; return 1 ;; esac; }
+    autolen_ok() { in_range "$1" 0 256 || { echo "a number; 0 turns it off"; return 1; }; }
+    idle_ok() { in_range "$1" 0 1440 || { echo "minutes, up to 1440; 0 = never"; return 1; }; }
 
-    echo "peeklock settings. Enter keeps the value in [brackets]; Ctrl+C quits without saving."
-    echo
-    ask LAYOUT "Keyboard layout you type your password in" layout_ok
-    ask OPACITY "Dialog panel opacity, 0-100 (auto: 55, or 62 with blur)" opacity_ok
-    if [ $desktop != gnome ]; then ask POSITION "Dialog position: center, top or bottom" position_ok; fi
-    echo "Check the password without Enter once this many characters are typed."
-    echo "Only for a password of exactly that length; any other length then never unlocks."
-    ask AUTOLEN "Characters, 0 = off" autolen_ok
-    if [ $desktop = gnome ]; then echo "On GNOME this also sets when the screen blanks (Settings > Power)."; fi
-    ask IDLE_MIN "Lock after this many idle minutes (0 = never)" idle_ok
+    printf '%speeklock settings%s\n' "$B" "$N"
+    printf '%sEnter keeps the value in [brackets]. Ctrl+C quits without saving.%s\n' "$D" "$N"
+    ask LAYOUT "Keyboard layout" "The layout you type your password in, e.g. us or us,lt" layout_ok
+    ask OPACITY "Panel opacity" "0-100, or auto (55; 62 where the desktop blurs behind it)" opacity_ok
+    if [ $desktop != gnome ]; then
+        ask POSITION "Dialog position" "center, top or bottom" position_ok
+    fi
+    ask AUTOLEN "Check without Enter" \
+        "Only for a password of exactly this many characters. 0 = off" autolen_ok
+    if [ $desktop = gnome ]; then idle_help="Minutes without input; also GNOME's screen-blank delay. 0 = never"
+    else idle_help="Minutes without input before it locks. 0 = never"; fi
+    ask IDLE_MIN "Idle lock" "$idle_help" idle_ok
     mkdir -p "$cfg"
     cat > "$conf" <<EOS
 # peeklock settings: change them with peeklock --config, or edit and run peeklock --setup.
@@ -122,7 +143,7 @@ AUTOLEN=$AUTOLEN
 IDLE_MIN=$IDLE_MIN
 EOS
     echo
-    echo "Saved to $conf"
+    done_msg "Saved to ~/${conf#"$HOME"/}"
     exec "$0" --setup
 fi
 
@@ -133,9 +154,11 @@ fi
 
 if [ "$1" = --status ]; then
     rc=0
-    check() {   # check DESCRIPTION HINT COMMAND...
-        d=$1 h=$2; shift 2
-        if "$@" >/dev/null 2>&1; then echo "ok    $d"; else echo "FAIL  $d: $h"; rc=1; fi
+    row() { printf '  %s %-18s %s\n' "$1" "$2" "$3"; }
+    check() {   # check LABEL DETAIL PROBLEM COMMAND...: DETAIL if COMMAND succeeds, else PROBLEM
+        l=$1 d=$2 p=$3; shift 3
+        if "$@" >/dev/null 2>&1; then row "$G$OK$N" "$l" "$D$d$N"
+        else row "$R$BAD$N" "$l" "$R$p$N"; rc=1; fi
     }
     keyboards_readable() {
         n=0
@@ -146,30 +169,48 @@ if [ "$1" = --status ]; then
         done
         [ $n -gt 0 ]
     }
-    check "peeklock installed" "install the package" command -v peeklock
-    check "PAM file /etc/pam.d/peeklock" "reinstall the package" test -e /etc/pam.d/peeklock
-    check "keyboards readable" "log out and back in after installing (udev rule), or join the input group" keyboards_readable
-    check "set up for $(id -un)" "log out and back in, or run peeklock --setup" test -x "$bin/peeklock-once"
-    echo "      peeklock options: $args   (peeklock --config to change)"
     is() { [ "$("$@" 2>/dev/null)" = false ]; }   # is COMMAND: prints false
     kde_hotkey() {
         ! gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
             --method org.kde.KGlobalAccel.shortcut "['net.local.peeklock.desktop','_launch','','']" | grep -q '\[\]'
     }
     gnome_hotkey() { gsettings get $mk custom-keybindings | grep -q "$kbpath"; }
+    case " $(id -nG) " in *" input "*) access="input group" ;; *) access="udev rule" ;; esac
+    setup="run peeklock --setup"
+
+    printf '%speeklock status%s\n\n  %sSystem%s\n' "$B" "$N" "$B" "$N"
+    check "installed" "$(command -v peeklock)" "not found: install the package" command -v peeklock
+    check "PAM file" /etc/pam.d/peeklock "missing: reinstall the package" test -e /etc/pam.d/peeklock
+    check "keyboard access" "$access" "no access: log in again after installing" keyboards_readable
+
+    case $desktop in kde) name=KDE ;; gnome) name=GNOME ;; *) name=${XDG_CURRENT_DESKTOP:-none} ;; esac
+    printf '\n  %sDesktop%s %s(%s)%s\n' "$B" "$N" "$D" "$name" "$N"
+    check "set up for $(id -un)" "~/.local/bin/peeklock-once" "not yet: $setup" test -x "$bin/peeklock-once"
     if [ $desktop = kde ]; then
-        check "KDE auto-lock off" "run peeklock --setup" \
+        check "own auto-lock" "off" "still on: $setup" \
             is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
-        if [ "$IDLE_MIN" != 0 ]; then
-            check "idle lock running (swayidle)" "run peeklock --setup" pgrep -f "swayidle.*peeklock-once"
-        fi
-        check "hotkey active" "run peeklock --setup, or log out and back in" kde_hotkey
+        if [ "$IDLE_MIN" = 0 ]; then row "$D$DASH$N" "idle lock" "${D}off$N"
+        else check "idle lock" "after $IDLE_MIN min (swayidle)" "not running: $setup" \
+            pgrep -f "swayidle.*peeklock-once"; fi
+        check "hotkey" "Meta+L, Meta+Shift+Q" "not active: $setup" kde_hotkey
     elif [ $desktop = gnome ]; then
-        check "GNOME auto-lock off" "run peeklock --setup" \
+        check "own auto-lock" "off" "still on: $setup" \
             is gsettings get org.gnome.desktop.screensaver lock-enabled
-        check "idle lock running" "log out and back in" pgrep -f "$bin/peeklock-idle"
-        check "Super+L hotkey" "run peeklock --setup" gnome_hotkey
+        check "idle lock" "after $IDLE_MIN min" "not running: $setup" pgrep -f "$bin/peeklock-idle"
+        check "hotkey" "Super+L" "not set: $setup" gnome_hotkey
+    else
+        row "$D$DASH$N" "hotkey, idle lock" "${D}not KDE or GNOME: bind a key to ~/.local/bin/peeklock-once$N"
     fi
+
+    printf '\n  %sSettings%s %s(peeklock --config to change)%s\n' "$B" "$N" "$D" "$N"
+    setting() { printf '    %-18s %s\n' "$1" "$2"; }
+    setting layout "$LAYOUT"
+    setting opacity "$OPACITY"
+    if [ $desktop != gnome ]; then setting position "$POSITION"; fi
+    if [ "$AUTOLEN" = 0 ]; then setting auto-check off
+    else setting auto-check "after $AUTOLEN characters"; fi
+    if [ "$IDLE_MIN" = 0 ]; then setting "idle lock" never; else setting "idle lock" "$IDLE_MIN min"; fi
+    printf '    %s%-18s peeklock %s%s\n' "$D" runs "$args" "$N"
     exit $rc
 fi
 
@@ -219,7 +260,7 @@ if [ "${1:-}" = --undo ]; then
     fi
     rm -f "$bin/peeklock-once" "$bin/peeklock-idle"
     mkdir -p "$cfg"; touch "$done"   # so the autostart entry doesn't set it up again
-    echo "done"
+    done_msg "Back to the desktop's own lock screen"
     exit 0
 fi
 
@@ -270,9 +311,9 @@ EOS
     # Free Meta+L first: KDE won't give a key that's taken to another action.
     if kga setForeignShortcut "['ksmserver','Lock Session','','']" "[]" && kga doRegister "$kgid" &&
        kga setForeignShortcut "$kgid" "[268435532, 301989969]"; then
-        msg="done"
+        hotkeys_live=yes
     else
-        msg="done; log out and back in for the hotkeys"
+        hotkeys_live=
     fi
 
 elif [ $desktop = gnome ]; then
@@ -316,13 +357,15 @@ NoDisplay=true
 EOS
     pkill -f "$bin/peeklock-idle" || true
     nohup "$bin/peeklock-idle" >/dev/null 2>&1 &
-    msg="done"
+    hotkeys_live=yes
 
 else
-    echo "Not KDE or GNOME. Bind a key to $bin/peeklock-once, and for an idle lock run:"
+    echo "Not KDE or GNOME: bind a key to $bin/peeklock-once, and for an idle lock run"
     echo "  swayidle timeout $((IDLE_MIN * 60)) $bin/peeklock-once"
     exit 0
 fi
 
 touch "$done"
-echo "$msg"
+if [ "$IDLE_MIN" = 0 ]; then idle="no idle lock"; else idle="locks after $IDLE_MIN idle minutes"; fi
+done_msg "peeklock is your lock screen: $hotkey, and it $idle"
+if [ -z "$hotkeys_live" ]; then echo "  $hotkey works after you log out and back in"; fi

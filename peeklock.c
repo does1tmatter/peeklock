@@ -1061,8 +1061,9 @@ static int render_preview(const char *path)
         snprintf(pw, sizeof pw, "%s", g_getenv("PEEKLOCK_PREVIEW_TYPED"));
         pwlen = strlen(pw);
         update_ui();
-        gtk_widget_show(caps_label);
     }
+    if (g_getenv("PEEKLOCK_PREVIEW_CAPS"))
+        gtk_widget_show(caps_label);
     if (g_getenv("PEEKLOCK_PREVIEW_OPEN")) {
         open_t = g_ascii_strtod(g_getenv("PEEKLOCK_PREVIEW_OPEN"), NULL);
         if (open_t <= 0 || open_t > 1)

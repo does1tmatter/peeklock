@@ -40,6 +40,7 @@ marker=$(mktemp -u)
 python3 "$(dirname "$0")/type.py" "$PW" "$marker" &
 sleep 1
 sudo chmod a+r /dev/input/event*                # instead of the input group
+peeklock-setup --check || fail "peeklock-setup --check"
 
 start=$(date +%s)
 peeklock -t 40 &

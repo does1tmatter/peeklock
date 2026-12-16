@@ -70,6 +70,7 @@ The packages run `peeklock-setup` once for each user at their next login. After 
 
 ```sh
 peeklock-setup                       # ARGS="-p 20 -L 5" peeklock-setup: options for peeklock
+peeklock-setup --check               # what is and isn't set up yet
 peeklock-setup --undo                # back to the desktop's own lock screen
 ```
 

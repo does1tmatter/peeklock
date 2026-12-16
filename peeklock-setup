@@ -7,6 +7,7 @@
 #   peeklock-setup --undo    put the desktop's own lock screen back
 #   peeklock-setup --login   what the packages' autostart entry runs: set up once per user
 #   peeklock-setup --uninstall  --undo, then remove peeklock (package or make install)
+#   peeklock-setup --check   show what is and isn't set up
 #
 # KDE: Meta+L and Meta+Shift+Q, swayidle locks after IDLE seconds (default 300); hotkeys
 #      work from the next login. GNOME: Super+L, idle lock 10 s before the screen would
@@ -27,6 +28,45 @@ esac
 if [ "${1:-}" = --login ]; then
     if [ -e "$done" ]; then exit 0; fi
     if [ $desktop = other ]; then mkdir -p "$cfg"; touch "$done"; exit 0; fi
+fi
+
+if [ "${1:-}" = --check ]; then
+    rc=0
+    check() {   # check DESCRIPTION HINT COMMAND...
+        d=$1 h=$2; shift 2
+        if "$@" >/dev/null 2>&1; then echo "ok    $d"; else echo "FAIL  $d: $h"; rc=1; fi
+    }
+    keyboards_readable() {
+        n=0
+        for e in /dev/input/event*; do
+            udevadm info -q property "$e" | grep -qx ID_INPUT_KEYBOARD=1 || continue
+            [ -r "$e" ] || return 1
+            n=$((n + 1))
+        done
+        [ $n -gt 0 ]
+    }
+    check "peeklock installed" "install the package" command -v peeklock
+    check "PAM file /etc/pam.d/peeklock" "reinstall the package" test -e /etc/pam.d/peeklock
+    check "keyboards readable" "log out and back in after installing (udev rule), or join the input group" keyboards_readable
+    check "set up for $(id -un)" "log out and back in, or run peeklock-setup" test -x "$bin/peeklock-once"
+    is() { [ "$("$@" 2>/dev/null)" = false ]; }   # is COMMAND: prints false
+    kde_hotkey() {
+        ! gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
+            --method org.kde.KGlobalAccel.shortcut "['net.local.peeklock.desktop','_launch','','']" | grep -q '\[\]'
+    }
+    gnome_hotkey() { gsettings get $mk custom-keybindings | grep -q "$kbpath"; }
+    if [ $desktop = kde ]; then
+        check "KDE auto-lock off" "run peeklock-setup" \
+            is kreadconfig6 --file kscreenlockerrc --group Daemon --key Autolock
+        check "idle lock running (swayidle)" "log out and back in" pgrep -f "swayidle.*peeklock-once"
+        check "hotkey active" "log out and back in once more" kde_hotkey
+    elif [ $desktop = gnome ]; then
+        check "GNOME auto-lock off" "run peeklock-setup" \
+            is gsettings get org.gnome.desktop.screensaver lock-enabled
+        check "idle lock running" "log out and back in" pgrep -f "$bin/peeklock-idle"
+        check "Super+L hotkey" "run peeklock-setup" gnome_hotkey
+    fi
+    exit $rc
 fi
 
 if [ "${1:-}" = --uninstall ]; then
